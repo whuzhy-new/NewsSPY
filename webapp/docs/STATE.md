@@ -3,7 +3,7 @@
 更新于 2026-11-21，北京时间。
 
 - 生产 https://newsspy.octoai.cc，Lighthouse 新加坡，Caddy 2.11.9 和 systemd `newsspy`。应用目录 `/opt/newsspy/webapp`，loopback 端口 3000。公开 HTTPS 支持 HTTP/2 和 HTTP/3，QUIC 0-RTT 关闭。
-- 当前前端发布 `20261121-contrast`，发布源码提交 `828d3294277d2e9add7a3fdbdb2b4c8b0bcd7b92`，入口 `index-DmQzHz3c.js`，回滚入口位于 `/opt/newsspy/webapp/.runtime/release-backups/20261121-contrast`。服务端来自 `d5639239e2b6a8332cf9bf4d0f6f6e993f9a90e5`，其回滚目录 `/opt/newsspy/webapp/.runtime/release-backups/20261121-review-fixes-retry` 保存了原入口和服务模块；旧版哈希资源保留。
+- 当前前端发布 `20261121-section-heading`，发布源码提交 `a6b5f18f4c38e6ae4d28cb4e950352ff9c558d71`，入口 `index-DsyooJm9.js`，回滚入口位于 `/opt/newsspy/webapp/.runtime/release-backups/20261121-section-heading`。服务端来自 `d5639239e2b6a8332cf9bf4d0f6f6e993f9a90e5`，其回滚目录 `/opt/newsspy/webapp/.runtime/release-backups/20261121-review-fixes-retry` 保存了原入口和服务模块；旧版哈希资源保留。
 - 线上检查确认应用与 Caddy 均运行，回环和公网健康检查通过，入口引用的 25 个 JS/CSS 依赖和 3 个完整字体文件都可访问。
 - 普通/高级搜索和导航事件推荐已上线。首页与路由读模型、首次字体延后、仓库全文匹配与按需导出、事件详情延迟资源恢复与分析优化已上线。
 - 截图中的事件详情已恢复。线上发布脚本曾改名延迟 CSS 而未同步 JS 中的引用，故障资源已补齐。浏览器模拟一次样式 404 后验证自动恢复。
@@ -45,3 +45,5 @@
 - 随后补齐文本对比度、搜索焦点、失效话题和零结果恢复，保留导航选中背景、不加下划线。纯前端发布任务 `inv-kbefp30ef1`，未重启服务；10 个分片、发布包、44 个文件及线上 25 个 JS/CSS 依赖和 3 个字体通过核对。线上确认导航选中项无下划线，失效话题可返回栏目，筛选零结果可保留关键词。源码先推送并核对 GitHub 提交，构建和相关浏览器验收通过。
 
 - 11 月 21 日发布交互修复，任务 `inv-kbedws0qsn`。仅替换前端入口并增加哈希静态资源，未重启服务或替换线上数据库、配置与运行记录。发布前校验全部 17 个传输分片和资源包 SHA-256，逐项核对 42 个原件及 Brotli 文件；公网入口的 24 个 JS/CSS 依赖与 3 个字体通过校验。已登录线上核对首页、栏目、仓库到报道详情的页内返回、事件详情直达与刷新、搜索推荐和管理页未保存提示；移动端提示截图保存在 `webapp/.runtime/screenshots/online-interaction-2026-11-21/`。发布前 117 项 Node 测试和虚拟环境 104 项 Python 测试通过，构建通过；系统 Python 缺少 `python-dotenv`。
+
+- 11 月 21 日统一各栏目“全部焦点”和“全部即时”的返回入口与标题位置，纯前端发布任务 `inv-mbeg0wg4n0`。发布前推送并核对 GitHub 源码提交，核验 8 个分片和 44 个文件；公网健康检查、25 个 JS/CSS 依赖和 3 个字体通过。五个栏目两种视图的本地移动端，以及线上焦点页桌面和移动端已核对；123 项 Node 测试、104 项 Python 测试及构建通过。截图在 `webapp/.runtime/screenshots/section-heading-2026-11-21/`。
