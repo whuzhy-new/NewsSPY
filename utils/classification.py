@@ -8,7 +8,8 @@ import requests
 
 from utils.http_utils import post
 from utils.token_usage import post_with_usage
-from utils.news_pool import CATEGORIES, database, database_path, file_lock, initialize, now
+from utils.news_pool import CATEGORIES, database, database_path, file_lock, now
+from utils import news_pool
 # Load the same local dotenv precedence as translation; never expose credentials.
 from utils.translate_utils import ENDPOINT, _model
 
@@ -68,7 +69,7 @@ def request_classifications(rows):
 
 
 def classify_pending(*, limit=None, batch_size=32, workers=3, progress=None):
-    initialize()
+    (getattr(news_pool, 'initialize', None) or news_pool.migrate)()
     with database() as connection:
         rows = [dict(row) for row in connection.execute("SELECT * FROM news WHERE classification_status='pending' ORDER BY publish_time DESC,uid LIMIT ?", (limit if limit is not None else -1,))]
     report = {'attempted': len(rows), 'succeeded': 0, 'failed': 0, 'stale': 0, 'errors': []}

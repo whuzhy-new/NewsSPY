@@ -68,8 +68,8 @@ def cli():
     parser.add_argument('--web-status', action='store_true', help=argparse.SUPPRESS)
     args = parser.parse_args()
     if args.init_db:
-        from utils.news_pool import initialize
-        print(json.dumps(initialize(), ensure_ascii=False))
+        from utils import news_pool
+        print(json.dumps((getattr(news_pool, 'initialize', None) or news_pool.migrate)(), ensure_ascii=False))
         return 0
     missing = [name for name in REQUIRED if importlib.util.find_spec(name) is None]
     if args.check:
@@ -83,7 +83,8 @@ def cli():
         return 1
     if args.limit is not None and args.limit < 1:
         parser.error('--limit 必须为正整数')
-    from utils.news_pool import data_root, initialize, backup_database
+    from utils.news_pool import data_root, backup_database
+    from utils import news_pool
     os.chdir(ROOT)
     import main
     if args.probe:
@@ -94,7 +95,7 @@ def cli():
         parser.error('--classification-limit 必须为正整数')
     if args.sources and any(source not in main.SOURCES for source in args.sources):
         parser.error('--sources 包含未知来源')
-    initialize()
+    (getattr(news_pool, 'initialize', None) or news_pool.migrate)()
     backup_database()
     def progress(phase, **counts):
         print('NEWSSPY_CRAWLER_PROGRESS ' + json.dumps({'phase': phase, **counts}, ensure_ascii=False), flush=True)
@@ -113,6 +114,8 @@ def cli():
         classification = result if args.classify else result['classification']
         print('NEWSSPY_CRAWLER_RESULT ' + json.dumps({
             'sourcesSucceeded': sum(source['ok'] for source in result.get('sources', [])),
+            'sourcesFailed': sum(not source['ok'] for source in result.get('sources', [])),
+            'translationFailed': result.get('translation', {}).get('failed', 0),
             'classificationFailed': classification['failed'],
             'added': result.get('newCount'), 'logTime': result.get('logTime'),
         }), flush=True)

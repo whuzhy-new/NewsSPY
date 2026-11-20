@@ -161,10 +161,11 @@ def indexed_headline(row):
 
 def collect_news(sources=None, *, limit_per_source=None, write_log=True, progress=None):
     """Every source feeds the same pool; only DeepSeek assigns section membership."""
-    from utils.news_pool import (database, database_path, file_lock, initialize, ingest, now,
+    from utils.news_pool import (database, database_path, file_lock, ingest, now,
                                  valid_row, canonical_url, source_alias)
     from utils.classification import classify_pending
-    initialize()
+    from utils import news_pool
+    (getattr(news_pool, 'initialize', None) or news_pool.migrate)()
     with database() as connection:
         existing_rows = [dict(row) for row in connection.execute('SELECT * FROM news ORDER BY publish_time DESC')]
         aliases = {row['alias'] for row in connection.execute("SELECT alias FROM news_aliases WHERE alias LIKE 'source:%'")}

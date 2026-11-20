@@ -6,7 +6,9 @@ import { formatEstimate } from '../token-pricing'
 
 type Usage = { input: number; output: number; total: number; cached: number | null; reasoning: number | null }
 type Call = { stage: string; model: string; startedAt: string; usage: Usage | null; pending: boolean }
-type Run = { id: string; kind: string; startedAt: string; finishedAt: string | null; status: string; calls: Call[]; added: number | null; logTime: string | null }
+type Run = { id: string; kind: string; startedAt: string; finishedAt: string | null; status: string; calls: Call[]; added: number | null; logTime: string | null;
+  eventCount?: number; archivedCount?: number; titleCount?: number; topicsUpdated?: number; sourcesSucceeded?: number; sourcesFailed?: number;
+  translationFailed?: number; classificationFailed?: number; issue?: string; lines?: string[] }
 const stages: Record<string, string> = {
   translating: '翻译', classifying: '新闻分类', events: '生成事件', merging: '事件查重', titles: '标题校对', ranking: '事件排序',
   topic_catalogue: '话题目录', topic_assignment: '话题归类',
@@ -56,9 +58,24 @@ export default function RunHistory({ logs, active, finishedAt }: { logs: Log[]; 
         return <li key={`legacy-${entryIndex}`}><span>{log.time} · {category} · 新增 {log.amount} 条 · {log.status === '无失败爬虫' ? '全部采集器正常' : log.status}</span><div>Token 用量未记录</div></li>
       }
       if (!run) return null
+      const result = [
+        run.kind === 'collect' ? '统一新闻池' : '',
+        run.added !== null ? `新增 ${number(run.added)} 条新闻` : '',
+        run.eventCount !== undefined ? `更新 ${number(run.eventCount)} 条事件` : '',
+        run.archivedCount ? `归档 ${number(run.archivedCount)} 条重复事件` : '',
+        run.titleCount ? `校对 ${number(run.titleCount)} 条事件标题` : '',
+        run.topicsUpdated !== undefined ? `更新 ${number(run.topicsUpdated)} 个栏目话题` : '',
+        log ? (log.status === '无失败爬虫' ? '全部采集器正常' : log.status) :
+          run.sourcesFailed !== undefined ? (run.sourcesFailed ? `${run.sourcesFailed} 个来源失败` : '全部采集器正常') : '',
+        run.translationFailed ? `${run.translationFailed} 条翻译待重试` : '',
+        run.classificationFailed ? `${run.classificationFailed} 条分类待重试` : '',
+        run.issue || '',
+      ].filter(Boolean).join(' · ')
       return <li key={run.id}><details>
-        <summary><span>{formatDate(run.startedAt, true)} · {kinds[run.kind] || run.kind} · {statuses[run.status] || run.status}{run.added !== null && ` · 新增 ${number(run.added)} 条`}</span><strong>{summary(run.calls)} · {formatEstimate(run.calls)}</strong></summary>
-        {log && <div>{log.status === '无失败爬虫' ? '全部采集器正常' : log.status}</div>}
+        <summary><span>{formatDate(run.startedAt, true)} · {kinds[run.kind] || run.kind} · {statuses[run.status] || run.status}</span>
+          {result && <strong>{result}</strong>}
+          <span className="usage-total">{summary(run.calls)} · 估算 {formatEstimate(run.calls)}</span>
+        </summary>
         {Object.entries(stages).filter(([stage]) => run.kind === 'collect' || (run.kind === 'classify' ? stage !== 'translating' : run.kind === 'events' ? ['events', 'merging', 'titles', 'ranking'].includes(stage) : stage.startsWith('topic_'))).map(([stage, label]) => {
           const calls = run.calls.filter(call => call.stage === stage)
           if (!calls.length) return <div key={stage}>{label} · 暂无调用记录</div>
@@ -70,6 +87,7 @@ export default function RunHistory({ logs, active, finishedAt }: { logs: Log[]; 
             </> : call.pending && run.status === 'running' ? '请求进行中' : '用量未返回'} · {formatEstimate([call])}</li>)}</ol>
           </details>
         })}
+        {Boolean(run.lines?.length) && <details><summary>运行日志</summary><pre className="crawler-console" tabIndex={0}>{run.lines!.join('\n')}</pre></details>}
       </details></li>
     })}</ul> : !error && <Empty title="暂无运行记录" />}
   </section>

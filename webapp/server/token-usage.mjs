@@ -30,9 +30,15 @@ export function createUsageStore(root) {
         if (!['start', 'end'].includes(phase) || !/^[\da-f-]{36}$/.test(requestId ?? '')) throw new Error('无效的 Token 统计请求。')
         append(id, { type: 'usage', phase, requestId, at: new Date().toISOString(), stage, model: typeof model === 'string' ? model.slice(0, 100) : '', usage: normalizeUsage(raw) })
       },
-      metadata({ added, logTime }) {
-        append(id, { type: 'metadata', added: Number.isSafeInteger(added) && added >= 0 ? added : null,
-          logTime: typeof logTime === 'string' && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(logTime) ? logTime : null })
+      metadata(values) {
+        const data = {}
+        for (const key of ['added', 'eventCount', 'archivedCount', 'titleCount', 'sourcesSucceeded', 'sourcesFailed', 'translationFailed', 'classificationFailed', 'topicsUpdated']) {
+          if (Number.isSafeInteger(values[key]) && values[key] >= 0) data[key] = values[key]
+        }
+        if (typeof values.logTime === 'string' && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(values.logTime)) data.logTime = values.logTime
+        if (typeof values.issue === 'string' && values.issue) data.issue = values.issue.slice(0, 500).replace(/(?:sk-[\w-]+|AIza[\w-]+|gh[pousr]_[\w]+|AKID\w+)/g, '[redacted]')
+        if (Array.isArray(values.lines)) data.lines = values.lines.slice(-200).filter(line => typeof line === 'string').map(line => line.slice(0, 2000).replace(/(?:sk-[\w-]+|AIza[\w-]+|gh[pousr]_[\w]+|AKID\w+)/g, '[redacted]'))
+        append(id, { type: 'metadata', ...data })
       },
       finish(status) { append(id, { type: 'finish', status, finishedAt: new Date().toISOString() }); active.delete(id) },
     }
@@ -52,8 +58,8 @@ export function createUsageStore(root) {
           if (event.phase === 'start') calls.set(event.requestId, { stage: event.stage, model: event.model, startedAt: event.at, usage: null, pending: true })
           else if (event.phase === 'end') calls.set(event.requestId, { ...calls.get(event.requestId), stage: event.stage, model: event.model, startedAt: calls.get(event.requestId)?.startedAt ?? event.at, usage: event.usage, pending: false })
         }
-        const metadata = events.findLast(event => event.type === 'metadata')
-        return [{ ...start, added: metadata?.added ?? null, logTime: metadata?.logTime ?? null, status: finish?.status ?? (active.has(start.id) ? 'running' : 'interrupted'), finishedAt: finish?.finishedAt ?? null, calls: [...calls.values()] }]
+        const metadata = Object.assign({}, ...events.filter(event => event.type === 'metadata').map(({ type, ...data }) => data))
+        return [{ ...start, ...metadata, added: metadata.added ?? null, logTime: metadata.logTime ?? null, status: finish?.status ?? (active.has(start.id) ? 'running' : 'interrupted'), finishedAt: finish?.finishedAt ?? null, calls: [...calls.values()] }]
       } catch { return [] }
     }).sort((a, b) => b.startedAt.localeCompare(a.startedAt))
   }

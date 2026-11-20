@@ -226,7 +226,8 @@ app.post('/api/events/generate', async (req, res) => {
   if (crawler.running || manualGeneration) return res.status(409).json({ error: '已有采集或生成任务在运行，请稍后重试。' })
   const usageRun = usageStore.start('events')
   manualGeneration = true
-  let usageStatus = 'failed'
+  let usageStatus = 'failed', usageIssue = ''
+  const usageLines = []
   const streaming = req.get('Accept')?.includes('text/event-stream')
   const controller = new AbortController()
   const disconnect = () => { if (!res.writableEnded) controller.abort() }
@@ -235,6 +236,7 @@ app.post('/api/events/generate', async (req, res) => {
     if (streaming && !res.destroyed && !res.writableEnded) res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)
   }
   const progress = (phase, message) => {
+    usageLines.push(message)
     emit('status', { phase, message })
     if (process.env.NODE_ENV !== 'test') console.log(`[事件库] ${message}`)
   }
@@ -252,16 +254,19 @@ app.post('/api/events/generate', async (req, res) => {
       onDelta: text => emit('delta', { text }),
       onUsage: (stage, model, usage, phase, requestId) => usageRun.record(stage, model, usage, phase, requestId),
     })
+    usageRun.metadata({ eventCount: result.updatedEventCount, archivedCount: result.archivedEventCount, titleCount: result.revisedTitleCount })
     usageStatus = 'completed'
     if (streaming) { emit('complete', result); res.end() }
     else res.json(result)
   } catch (error) {
-    if (res.destroyed || res.writableEnded) return
     const message = error.status === 409 ? '新闻焦点正在生成，请稍后重试。' : error.message || '事件生成未完成，请稍后重试。'
+    usageIssue = message
+    if (res.destroyed || res.writableEnded) return
     if (res.headersSent) { emit('error', { message }); res.end() }
     else res.status(error.status || 502).json({ error: message })
   } finally {
     clearInterval(heartbeat)
+    usageRun.metadata({ issue: usageIssue, lines: usageLines })
     usageRun.finish(controller.signal.aborted ? 'interrupted' : usageStatus)
     manualGeneration = false
     res.off('close', disconnect)
@@ -369,6 +374,7 @@ async function collectAndUpdateEvents(action, signal, usageRun) {
       appendCrawlerLine(message)
     } })
     crawler.eventCount = result.updatedEventCount
+    usageRun.metadata({ eventCount: result.updatedEventCount, archivedCount: result.archivedEventCount, titleCount: result.revisedTitleCount })
     appendCrawlerLine(result.message ?? `新闻焦点已更新 ${crawler.eventCount} 条事件。`)
     if (result.archivedEventCount) appendCrawlerLine(`已归档 ${result.archivedEventCount} 条重复事件。`)
     if (result.revisedTitleCount) appendCrawlerLine(`已修订 ${result.revisedTitleCount} 条事件标题。`)
@@ -381,10 +387,12 @@ async function collectAndUpdateEvents(action, signal, usageRun) {
   if (process.env.NODE_ENV !== 'test') {
     try {
       const results = await refreshSectionTopics({ signal, onUsage: (stage, model, usage, phase, requestId) => usageRun.record(stage, model, usage, phase, requestId) })
+      usageRun.metadata({ topicsUpdated: results.filter(result => result.updated).length })
       if (results.some(result => result.updated)) appendCrawlerLine('已更新栏目话题。')
     } catch (error) {
       if (signal.aborted) throw error
       appendCrawlerLine('栏目话题更新失败，将在下次采集后重试。')
+      usageRun.metadata({ issue: '栏目话题更新失败，将在下次采集后重试。' })
     }
   }
   return exitCode
@@ -410,6 +418,7 @@ function startCrawler(action, trigger) {
       appendCrawlerLine(crawler.issue)
     })
     .finally(() => {
+      usageRun.metadata({ issue: crawler.issue, lines: crawler.lines })
       usageRun.finish(crawler.stopped ? 'interrupted' : crawler.exitCode === 0 ? 'completed' : 'failed')
       Object.assign(crawler, { running: false, stopping: false, finishedAt: new Date().toISOString() })
       crawlerController = undefined

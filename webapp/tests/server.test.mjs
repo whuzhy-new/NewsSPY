@@ -781,6 +781,9 @@ test('the crawler updates the event library after classification, including part
     'if (!process.argv.includes("--web-status")) process.exit(2)',
     'console.log("NEWSSPY_CRAWLER_PROGRESS " + JSON.stringify({phase:"classifying", done:1, total:1, failed:report.classificationFailed}))',
     'console.log("DeepSeek 分类：开始处理 1 条新闻")',
+    'const usageEvent = {stage:"classifying", model:"deepseek-flash", requestId:"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"}',
+    'console.log("NEWSSPY_CRAWLER_USAGE " + JSON.stringify({...usageEvent, phase:"start"}))',
+    'console.log("NEWSSPY_CRAWLER_USAGE " + JSON.stringify({...usageEvent, phase:"end", usage:{prompt_tokens:100,completion_tokens:20,total_tokens:120}}))',
     'console.log("NEWSSPY_CRAWLER_RESULT " + JSON.stringify(report))',
     'process.exit(report.code)',
   ].join('\n'), { mode: 0o700 })
@@ -842,6 +845,10 @@ test('the crawler updates the event library after classification, including part
   assert.equal(calls, 3)
   assert.equal(mergeCalls, 1)
   assert.equal((await data.bootstrap()).eventLibrary.events[0].incident, '采集后自动生成事件')
+  const recorded = (await (await request('/api/crawler/usage')).json()).find(run => run.kind === 'collect' && run.eventCount === 1)
+  assert.equal(recorded.calls.find(call => call.stage === 'classifying').usage.total, 120)
+  assert.ok(recorded.lines.some(line => line.includes('新闻焦点已更新')))
+  assert.ok(recorded.calls.some(call => call.stage === 'events'))
 
   state = await run('collect', { sourcesSucceeded: 2, classificationFailed: 1, code: 1 })
   assert.equal(state.eventCount, null)

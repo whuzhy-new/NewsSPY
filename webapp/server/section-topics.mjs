@@ -225,9 +225,10 @@ export function installSectionTopics(app, { root, loadNews, eventFile, usageStor
     const run = usageStore?.start('topics')
     try {
       const sections = await refresh({ category: req.body?.category, onUsage: (stage, model, usage, phase, requestId) => run?.record(stage, model, usage, phase, requestId) })
+      run?.metadata({ topicsUpdated: sections.filter(section => section.updated).length })
       run?.finish('completed')
       res.json({ sections })
-    } catch (error) { run?.finish('failed'); throw error }
+    } catch (error) { run?.metadata({ issue: error.message }); run?.finish('failed'); throw error }
   })
   return refresh
 }
