@@ -1,0 +1,16 @@
+.credited-photo { position: relative; }
+.photo-credit {
+  position: absolute;
+  inset: auto var(--space-8) var(--space-8) auto;
+  max-width: calc(100% - 2 * var(--space-8));
+  padding: var(--space-4) var(--space-8);
+  background: var(--color-photo-caption);
+  color: var(--color-on-dark);
+  border-radius: var(--radius-sm);
+  font-size: var(--font-xs);
+  line-height: var(--leading-ui);
+}
+.photo-credit a { display: flex; align-items: center; gap: var(--space-4); }
+.photo-credit span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.photo-credit svg { flex: none; }
+.credited-photo .photo-credit a:hover { color: var(--color-on-dark); text-decoration: underline; }

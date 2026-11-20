@@ -1,0 +1,140 @@
+{
+  "fetchedAt": "2026-11-08T16:03:03.130337+08:00",
+  "usage": "Publisher identification in NewsSPY news cards; brand artwork belongs to its respective owner.",
+  "logos": [
+    {
+      "media": "36氪",
+      "file": "36kr.png",
+      "publicPath": "/resources/media_logos/ai/36kr.png",
+      "originPage": "https://en.wikipedia.org/wiki/36Kr",
+      "downloadURL": "https://upload.wikimedia.org/wikipedia/commons/8/8e/36Kr_logo.png",
+      "note": "",
+      "bytes": 5337,
+      "dimensions": {
+        "width": 144,
+        "height": 76
+      },
+      "sha256": "d83b607af51c747c4268a848108ea2715aa0bb527ec368388935038ca911552c"
+    },
+    {
+      "media": "钛媒体",
+      "file": "tmtpost.svg",
+      "publicPath": "/resources/media_logos/ai/tmtpost.svg",
+      "originPage": "https://www.tmtpost.com/",
+      "downloadURL": "https://images.tmtpost.com/uploads/images/zhaopian/nuxtpic/logo_home.svg",
+      "note": "Trimmed horizontal whitespace from the SVG viewBox.",
+      "bytes": 6840,
+      "dimensions": {
+        "width": null,
+        "height": null,
+        "viewBox": "273 0 665 243"
+      },
+      "sha256": "e3e87a1ea5308e12341ccca626d3e3626b0023c1c5f35edb14dbb8102761a4c9"
+    },
+    {
+      "media": "爱范儿",
+      "file": "ifanr.svg",
+      "publicPath": "/resources/media_logos/ai/ifanr.svg",
+      "originPage": "https://www.ifanr.com/",
+      "downloadURL": "https://images.ifanr.cn/wp-content/themes/ifanr/static/images/ifanr/ifanr-logo.svg",
+      "note": "Recolored the white lettering to dark gray and kept the original orange.",
+      "bytes": 8853,
+      "dimensions": {
+        "width": "127px",
+        "height": "26px",
+        "viewBox": "0 0 127 26"
+      },
+      "sha256": "65de39ebb51a2ab068dbe80ea5a2110b99904c420c11daef43489eaee9f834af"
+    },
+    {
+      "media": "量子位",
+      "file": "qbitai.png",
+      "publicPath": "/resources/media_logos/ai/qbitai.png",
+      "originPage": "https://www.qbitai.com/",
+      "downloadURL": "https://www.qbitai.com/wp-content/themes/liangziwei/imgnew/logo.png",
+      "note": "",
+      "bytes": 2115,
+      "dimensions": {
+        "width": 209,
+        "height": 52
+      },
+      "sha256": "b09c05245c961f5ad1af1c87e8a2b27dd906eccbc2f5a4a9a780b800281200f5"
+    },
+    {
+      "media": "品玩",
+      "file": "pingwest.png",
+      "publicPath": "/resources/media_logos/ai/pingwest.png",
+      "originPage": "https://www.pingwest.com/",
+      "downloadURL": "https://cdn.pingwest.com/static/modules/images/logo_e67f85d.png",
+      "note": "",
+      "bytes": 5677,
+      "dimensions": {
+        "width": 270,
+        "height": 125
+      },
+      "sha256": "9fb09440742442da087f633469f9b49185186fb6ec511b0aaf0cdf4036704b0c"
+    },
+    {
+      "media": "TechCrunch",
+      "file": "techcrunch.svg",
+      "publicPath": "/resources/media_logos/ai/techcrunch.svg",
+      "originPage": "https://techcrunch.com/",
+      "downloadURL": "https://techcrunch.com/wp-content/uploads/2026/05/tc-lockup-hp.svg",
+      "note": "Recolored the white wordmark to black for light backgrounds.",
+      "bytes": 3212,
+      "dimensions": {
+        "width": null,
+        "height": null,
+        "viewBox": "0 0 149 16"
+      },
+      "sha256": "d1b97053fc73bf5f679ded1e5b9a49b17318be0380eddf3567c85d8788b8e970"
+    },
+    {
+      "media": "X",
+      "file": "x.svg",
+      "publicPath": "/resources/media_logos/ai/x.svg",
+      "originPage": "https://en.wikipedia.org/wiki/Twitter",
+      "downloadURL": "https://upload.wikimedia.org/wikipedia/commons/0/09/X_%28formerly_Twitter%29_logo_late_2025.svg",
+      "note": "",
+      "bytes": 342,
+      "dimensions": {
+        "width": "300",
+        "height": "300",
+        "viewBox": " 0 0 24 24"
+      },
+      "sha256": "e73c2d3fd11964a0f294493faca8cde3d78c0bdc6455892ff4ca830750608cc6"
+    },
+    {
+      "media": "GitHub Trending",
+      "file": "github.svg",
+      "publicPath": "/resources/media_logos/ai/github.svg",
+      "originPage": "https://brand.github.com/foundations/logo",
+      "downloadURL": "https://brand.github.com/GitHub_Logos.zip",
+      "note": "Official brand ZIP: GitHub Logos/SVG/GitHub_Lockup_Black.svg",
+      "bytes": 3946,
+      "dimensions": {
+        "width": "416",
+        "height": "95",
+        "viewBox": "0 0 416 95"
+      },
+      "sha256": "802172fd58f2956be454f45e07c351d5c3d6830554632796b8f16fcecc7d273b"
+    },
+    {
+      "media": "The Verge",
+      "file": "the-verge.svg",
+      "publicPath": "/resources/media_logos/ai/the-verge.svg",
+      "originPage": "https://www.theverge.com/",
+      "downloadURL": "https://www.theverge.com/",
+      "note": "Official homepage inline wordmark; intrinsic width/height set from original viewBox, paths unchanged.",
+      "bytes": 2418,
+      "dimensions": {
+        "width": "309",
+        "height": "70",
+        "viewBox": "0 0 309 70"
+      },
+      "sha256": "8b1e91ff043c9fc6bc3ec2c1133000cd7fbfc4d46893865996f772ba59b7cee0"
+    }
+  ],
+  "tableBackup": "webapp/.runtime/backups/logos-1794125011727-46358064.csv",
+  "originalRows": 39
+}

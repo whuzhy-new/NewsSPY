@@ -1,0 +1,26 @@
+.related-reports > li {
+  display: grid;
+  grid-row: span 2;
+  grid-template-rows: subgrid;
+  align-content: start;
+  align-items: start;
+  justify-items: start;
+  gap: var(--space-4);
+  min-width: 0;
+}
+.related-report-meta {
+  display: flex;
+  align-items: center;
+  min-block-size: var(--space-24);
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+.related-reports li > a {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font-size: var(--font-sm);
+  line-height: var(--leading-snug);
+}

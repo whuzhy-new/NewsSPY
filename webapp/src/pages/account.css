@@ -1,0 +1,44 @@
+.login-page {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: var(--space-24);
+  background: var(--color-surface);
+}
+.login-card {
+  display: grid;
+  gap: var(--space-20);
+  width: min(100%, 390px);
+  padding: clamp(var(--space-24), 5vw, var(--space-40));
+  background: var(--color-background);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+.login-card img { object-fit: contain; object-position: left center; }
+.login-card h1 { font-size: var(--font-title); }
+.account-page { display: grid; gap: var(--space-24); }
+.account-page > a, .account-form > button { justify-self: start; }
+.login-card .account-form > button { justify-self: stretch; }
+.account-identity { display: flex; gap: var(--space-8); align-items: center; flex-wrap: wrap; overflow-wrap: anywhere; }
+.account-identity span { color: var(--color-muted); }
+.account-identity button { margin-inline-start: auto; }
+.account-panel { padding: var(--space-20) 0; border-top: 1px solid var(--color-border); }
+.account-panel h2 { margin-bottom: var(--space-16); font-size: var(--font-lg); }
+.account-form { display: grid; gap: var(--space-16); }
+.account-panel .account-form:not(.account-create) { max-width: 360px; }
+.account-form label { display: grid; gap: var(--space-8); font-size: var(--font-sm); }
+.account-form input, .account-form select { width: 100%; min-height: 42px; }
+.account-create { grid-template-columns: repeat(auto-fit, minmax(min(100%, 144px), 1fr)); align-items: end; }
+.account-create button { min-height: 42px; }
+.account-table { width: 100%; border-collapse: collapse; text-align: left; overflow-wrap: anywhere; }
+.account-table th, .account-table td { padding: var(--space-8) var(--space-8); border-bottom: 1px solid var(--color-border); }
+.account-table :is(th, td):not(:first-child) { white-space: nowrap; }
+.oauth-client-name { overflow-wrap: anywhere; font-size: var(--font-lg); }
+.oauth-scopes { margin: 0; padding: 0; border: 0; }
+.oauth-scopes legend { margin-bottom: var(--space-4); font-size: var(--font-sm); }
+.oauth-scopes label { display: flex; align-items: center; gap: var(--space-8); min-height: var(--size-touch); }
+.oauth-scopes input { accent-color: var(--color-brand); }
+.oauth-actions { display: flex; justify-content: flex-end; gap: var(--space-8); }
+.oauth-actions .btn, .oauth-grants .btn { min-height: var(--size-touch); }
+.oauth-grants { display: grid; gap: var(--space-8); list-style: none; margin: 0; padding: 0; }
+.oauth-grants li { display: flex; gap: var(--space-16); flex-wrap: wrap; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--color-border); padding: var(--space-8) 0; overflow-wrap: anywhere; }

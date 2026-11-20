@@ -1,0 +1,143 @@
+/* Shared theme for editorial pages, forms, logs and charts. */
+:root {
+  --color-brand: #e54a42;
+  --color-brand-hover: #ce3d36;
+  --color-brand-text: var(--color-brand-hover);
+  --color-brand-action: var(--color-brand-hover);
+  --color-brand-action-hover: #b92e28;
+  --color-brand-soft: #fdf0ef;
+  --color-brand-border: #eebcb8;
+  --color-selection: #fde0de;
+  --color-focus-ring: #e9aaa6;
+  --color-background: #ffffff;
+  --color-surface: #f9f9f9;
+  --color-surface-hover: #f2f2f2;
+  --color-ink: #222;
+  --color-secondary: #555;
+  --color-muted: #6f6f6f;
+  --color-subtle: #929292;
+  --color-border: #ececec;
+  --color-control-border: #dedede;
+  --color-on-dark: #fff;
+  --color-inverse-surface: #292b2f;
+  --color-inverse-hover: #404247;
+  --color-inverse-muted: #b8c6bf;
+  --color-success: #3d8266;
+  --color-success-soft: #eef8f2;
+  --color-success-border: #d7ede0;
+  --color-error: #b24d45;
+  --color-error-soft: #fff1ef;
+  --color-error-border: #f6dcd8;
+  --color-warning: #86501c;
+  --color-warning-soft: #faf7f1;
+
+  --color-category-china: #a65a55;
+  --color-category-china-soft: #f9efed;
+  --color-category-taiwan: #6c7d87;
+  --color-category-taiwan-soft: #f0f3f4;
+  --color-category-finance: #9f8155;
+  --color-category-finance-soft: #f8f4ee;
+  --color-category-ai: #79678e;
+  --color-category-ai-soft: #f4f1f7;
+
+  --color-photo-surface: #eeefeb;
+  --color-photo-dark: #243539;
+  --color-photo-gradient: #526166;
+  --color-photo-scrim: #0a0f14;
+  --color-photo-caption: rgb(0 0 0 / 78%);
+  --color-photo-glass: color-mix(in srgb, var(--color-on-dark) 14%, transparent);
+  --color-photo-glass-border: color-mix(in srgb, var(--color-on-dark) 25%, transparent);
+  --color-on-photo-muted: color-mix(in srgb, var(--color-on-dark) 86%, transparent);
+  --color-topbar: color-mix(in srgb, var(--color-background) 93%, transparent);
+  --color-scrim: rgb(0 0 0 / 25%);
+  --color-scrim-dialog: rgb(0 0 0 / 33%);
+
+  --color-chart-comparison: #a8b1b5;
+  --color-chart-up: #d66a60;
+  --color-chart-down: #66878e;
+  --color-chart-spark: #d79b95;
+  --color-chart-bar: #eab4ae;
+  --color-chart-heatmap-text: #79413d;
+  --color-chart-heatmap-border: #e38881;
+  --chart-palette-brand: var(--color-brand), #a3312e, #f08a82, #572826, #c76660;
+  --chart-palette-viridis: #440154, #3b528b, #21918c, #5ec962, #90ac27;
+  --chart-palette-blue: #18374f, #2c6688, #388fab, #6caec0, #597282;
+
+  --font-body: var(--oppo-font, 'OPPO Sans'), system-ui, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --font-data: Arial, sans-serif;
+  --font-code: ui-monospace, monospace;
+  --font-2xs: 11px;
+  --font-xs: 12px;
+  --font-label: 13px;
+  --font-sm: 14px;
+  --font-md: 15px;
+  --font-reading: 16px;
+  --font-lg: 18px;
+  --font-subtitle: 20px;
+  --font-title: 22px;
+  --font-headline: 28px;
+  --font-display: 34px;
+  --font-hero: 40px;
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-bold: 700;
+  --leading-tight: 1.35;
+  --leading-snug: 1.5;
+  --leading-heading: 1.55;
+  --leading-ui: 1.6;
+  --leading-comfortable: 1.75;
+  --leading-body: 1.85;
+  --radius-xs: 4px;
+  --radius-sm: 5px;
+  --radius-control: 8px;
+  --radius-md: 10px;
+  --radius-card: 15px;
+  --radius-pill: 20px;
+  --space-2: 2px;
+  --space-4: 4px;
+  --space-8: 8px;
+  --space-12: 12px;
+  --space-16: 16px;
+  --space-20: 20px;
+  --space-24: 24px;
+  --space-32: 32px;
+  --space-40: 40px;
+  --space-48: 48px;
+  --space-64: 64px;
+  --space-72: 72px;
+  --space-96: 96px;
+  --size-control: 36px;
+  --size-touch: 44px;
+  --shadow-button: 0 1px 4px rgb(0 0 0 / 4%);
+  --shadow-card: 0 8px 20px rgb(0 0 0 / 8%);
+  --shadow-popover: 0 8px 30px rgb(0 0 0 / 5%);
+  --shadow-dialog: 0 20px 100px rgb(0 0 0 / 19%);
+  --shadow-drawer: -12px 0 50px rgb(0 0 0 / 6%);
+  --motion-fast: 140ms;
+  --motion-base: 220ms;
+  --motion-slow: 320ms;
+  --motion-ease: cubic-bezier(.22, 1, .36, 1);
+  --motion-exit: cubic-bezier(.4, 0, 1, 1);
+  --transition: var(--motion-base) var(--motion-ease);
+  --page-width: 1440px;
+  --page-gutter: var(--space-40);
+  --topbar-height: 64px;
+  --z-topbar: 20;
+  --z-popover: 25;
+  --z-modal: 100;
+}
+
+:root[data-use-webfont] { --oppo-font: OPPOSans; }
+
+@media (max-width: 1280px) {
+  :root { --page-gutter: var(--space-32); }
+}
+
+@media (max-width: 1120px) {
+  :root { --topbar-height: calc(56px + var(--size-touch) + 1px); }
+}
+
+@media (max-width: 600px) {
+  :root { --page-gutter: var(--space-20); --topbar-height: calc(56px + 2 * var(--size-touch) + var(--space-8) + 1px); }
+}

@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#E54A42" />
+    <meta name="description" content="NewsSPY 新闻工作台，将全球资讯、台湾政治与中国财经汇集在一处。" />
+    <!-- newsspy-critical-style -->
+    <script>
+      (() => {
+        const { pathname, search } = location
+        const embedded = /* navigation-session */ false
+        window.__newsspyStartHomeSections = version => {
+          if (window.__newsspyHomeStartup?.version === version) return
+          const paths = ['global', 'china', 'taiwan', 'finance', 'ai']
+          const query = new URLSearchParams({ version, start: '1' })
+          window.__newsspyHomeStartup = { version, sections: Object.fromEntries(paths.map(category => [category,
+            fetch('/api/home/sections/' + category + '?' + query)
+              .then(async response => response.ok ? { data: await response.json() } : { status: response.status })
+              .catch(() => ({ status: 500 })),
+          ])) }
+        }
+        let view = pathname === '/' ? 'home' : pathname
+        if (/^\/(archive|analytics|global|china|taiwan|finance|ai)$/.test(pathname)) view += search
+        if (pathname === '/events') {
+          const params = new URLSearchParams(search)
+          if (params.get('view') === 'history') view = '/events/history'
+          const category = params.get('category')
+          if (category && /^(global|china|taiwan|finance|ai)$/.test(category)) view += '?category=' + category
+        }
+        const query = new URLSearchParams({ view, archive: 'paged', reading: 'paged', analysis: 'preview', cards: 'compact', nav: 'separate' })
+        if (view === 'home') {
+          query.set('home', 'desk')
+          const version = /* home-version */ null || (!embedded && crypto.randomUUID ? crypto.randomUUID() : null)
+          if (version) {
+            query.set('homeVersion', version)
+            window.__newsspyStartHomeSections(version)
+          }
+        }
+        if (!embedded) window.__newsspyStartup = {
+          path: pathname + search,
+          session: fetch('/api/auth/session?' + query)
+            .then(response => response.ok ? response.json() : null).catch(() => null),
+        }
+        const routeAssets = /* route-assets */ null
+        const route = pathname.toLowerCase().replace(/\/+$/, '') || '/'
+        const key = /^\/events\/[^/]+$/.test(route) ? '/events/:id'
+          : /^\/news\/[^/]+$/.test(route) ? '/news/:id'
+          : route === '/archive' && new URLSearchParams(search).get('view') === 'analysis' ? '/archive?view=analysis' : route
+        if (!routeAssets || !Object.hasOwn(routeAssets, key)) return
+        for (const href of routeAssets[key]) {
+          const link = document.createElement('link')
+          link.href = href
+          link.crossOrigin = 'anonymous'
+          if (href.endsWith('.css')) {
+            link.rel = 'preload'
+            link.as = 'style'
+          } else {
+            link.rel = 'modulepreload'
+          }
+          document.head.append(link)
+        }
+      })()
+    </script>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>NewsSPY · 你的专属新闻秘书</title>
+  </head>
+  <body><!-- newsspy-navigation:fragmented --><div id="root"></div><script type="module" src="/src/main.tsx"></script></body>
+</html>

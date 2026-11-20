@@ -1,0 +1,28 @@
+# Credentials and local configuration
+.env
+.env.*
+!.env.example
+
+# Local databases, logs, backups, and generated event summaries
+/newslist/*
+!/newslist/.gitkeep
+/logging/*
+!/logging/.gitkeep
+/chat_result*.txt
+*.sqlite
+*.sqlite-*
+*.sqlite.*
+
+# Historical archives may contain private data and old credentials
+/archive/
+
+# Local tooling and generated files
+.DS_Store
+.idea/
+__pycache__/
+*.py[cod]
+.venv/
+node_modules/
+dist/
+.runtime/
+*.tsbuildinfo

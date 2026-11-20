@@ -1,0 +1,38 @@
+// Local, editable aliases. These are text matches, not inferred roles or sentiment.
+export const entities = [
+  ['organization','英伟达','英伟达','輝達','辉达','nvidia'],
+  ['organization','OpenAI','openai','open ai'], ['organization','Anthropic','anthropic'],
+  ['organization','DeepSeek','deepseek','深度求索'], ['organization','谷歌','谷歌','google'],
+  ['organization','微软','微软','microsoft'], ['organization','苹果','苹果公司','apple'],
+  ['organization','Meta','meta','脸书','facebook'], ['organization','亚马逊','亚马逊','amazon'],
+  ['organization','腾讯','腾讯','tencent'], ['organization','阿里巴巴','阿里巴巴','阿里云','alibaba'],
+  ['organization','字节跳动','字节跳动','bytedance'], ['organization','华为','华为','huawei'],
+  ['organization','台积电','台积电','台積電','tsmc'], ['organization','特斯拉','特斯拉','tesla'],
+  ['organization','三星','三星','samsung'], ['organization','高盛','高盛','goldman sachs'],
+  ['organization','摩根大通','摩根大通','jpmorgan'], ['organization','沙特阿美','沙特阿美','阿美','aramco'],
+  ['organization','美联储','美联储','联邦储备','federal reserve'], ['organization','中国人民银行','中国人民银行','中国央行'],
+  ['organization','联合国','联合国','united nations'], ['organization','欧盟','欧盟','欧洲联盟'],
+  ['organization','北约','北约','nato'], ['organization','世界卫生组织','世界卫生组织','世卫组织'],
+  ['organization','国民党','国民党','國民黨'], ['organization','民进党','民进党','民進黨'],
+  ['organization','民主党','民主党','民主黨'], ['organization','共和党','共和党','共和黨'],
+  ['person','特朗普','特朗普','川普','donald trump'], ['person','拜登','拜登','joe biden'],
+  ['person','马斯克','马斯克','elon musk'], ['person','黄仁勋','黄仁勋','黄仁勳','jensen huang'],
+  ['person','奥尔特曼','奥尔特曼','奥特曼','sam altman'], ['person','鲍威尔','鲍威尔','jerome powell'],
+  ['person','普京','普京','putin'], ['person','泽连斯基','泽连斯基','zelensky'],
+  ['person','赖清德','赖清德','賴清德'], ['person','郑丽文','郑丽文','鄭麗文'],
+  ['place','中国','中国','中國','china'], ['place','中国大陆','中国大陆','大陆地区','中国内地'], ['place','美国','美国','美國','united states'],
+  ['place','台湾','台湾','台灣'], ['place','香港','香港','hong kong'], ['place','日本','日本','japan'],
+  ['place','韩国','韩国','南韩','south korea'], ['place','印度','印度','india'],
+  ['place','俄罗斯','俄罗斯','俄羅斯','russia'], ['place','乌克兰','乌克兰','烏克蘭','ukraine'],
+  ['place','以色列','以色列','israel'], ['place','伊朗','伊朗','iran'], ['place','沙特阿拉伯','沙特','沙乌地','saudi'],
+  ['place','埃及','埃及','egypt'], ['place','英国','英国','英國','united kingdom'],
+  ['place','德国','德国','德國','germany'], ['place','法国','法国','法國','france'],
+  ['place','新加坡','新加坡','singapore'], ['place','利雅得','利雅得','riyadh'], ['place','马来西亚','马来西亚','马国','malaysia'],
+  ['place','印度尼西亚','印度尼西亚','印尼','indonesia'], ['place','北京','北京'], ['place','上海','上海'],
+  ['place','深圳','深圳'], ['place','台北','台北','臺北','台北市','臺北市'], ['place','太原','太原'],
+  ['product','ChatGPT','chatgpt'], ['product','Claude','claude'], ['product','Gemini','gemini'],
+  ['product','Llama','llama'], ['product','Qwen','qwen','通义千问'], ['product','豆包','豆包','doubao'],
+].map(([type, name, ...aliases]) => ({ type, name, aliases }))
+
+export const phrases = ['人工智能','数据中心','机器学习','大语言模型','生成式人工智能','自动驾驶','具身智能','机器狗','半导体','供应链','房地产','中期选举','地方选举','总统选举','候选人','核武器','无人机','弹道导弹','资本支出','财政政策','货币政策','人工智慧','电动车','新能源','太阳能','商业航天','量子计算','生物医药','医疗保险','社会保障','养老保险','失业率','通货膨胀','消费者物价','国际贸易','自由贸易','出口管制','反垄断','地缘政治','军事演习','人道援助','电力','石油','原油','油价','金价','汇率','利率','降息','加息','关税','算力','芯片','债券','股市','黄金','火灾','地震','停火','枪击','脱轨','空袭','洪灾','台风']
+export const generic = new Set(['中国','美国','公司','股份','市场','全球','国际','国内','最新','今日','昨日','今年','明年','今年以来','未来','目前','相关','表示','记者','报道','消息','新闻','时间','近日','正在','继续','可能','问题','情况','方面','工作','发展','成为','进行','发布','指出','称','显示','认为','预计','首次','计划','将于','一个','一种','部分','通过','进一步','支持','发生','调查','国民','候选','增长','季度','数据','中心','总统','政府','合作','推动','发表','召开','强调','希望','要求','举行','接受','提供','重要','建设','提升','加强','影响','持续','活动','宣布','人士','部门','组织','负责人','人们','民众','双方','共同','包括','报告'])
