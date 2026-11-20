@@ -109,7 +109,7 @@ export default function Feed({ category }: { category: Category }) {
 
   if (tab === 'ai') return <div ref={page} className="section-feed page-enter">
     <section className="ai-section" aria-labelledby="section-events-heading">
-      <SectionHeading variant="feed" id="section-events-heading" title="栏目焦点"
+      <SectionHeading variant="feed" id="section-events-heading" title="栏目焦点" titleGroupClassName="section-stream-heading"
         beforeTitle={<Link to={viewHref('section')} className="section-feed-link"><ArrowLeft size={15} aria-hidden="true" />返回栏目</Link>}>
         <ForwardLink to={`/events?category=${category}`} className="section-feed-link" iconSize={15}>新闻焦点</ForwardLink>
       </SectionHeading>
