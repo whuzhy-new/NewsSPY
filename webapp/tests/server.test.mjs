@@ -171,6 +171,7 @@ test('reader sessions can browse but cannot run admin actions and are revoked on
   assert.equal((await request('/api/admin/accounts', {}, readerCookie)).status, 403)
   assert.equal((await request('/api/crawler/run', { method: 'POST' }, readerCookie)).status, 403)
   assert.equal((await request('/api/crawler/schedule', {}, readerCookie)).status, 403)
+  assert.equal((await request('/api/crawler/usage', {}, readerCookie)).status, 403)
   assert.equal((await request('/api/crawler/schedule', { method: 'PUT', headers: json, body: '{"enabled":true,"intervalMinutes":60}' }, readerCookie)).status, 403)
   assert.equal((await request('/api/events/generate', { method: 'POST' }, readerCookie)).status, 403)
   assert.equal((await request('/api/reading/event-draft-reports', {}, readerCookie)).status, 403)

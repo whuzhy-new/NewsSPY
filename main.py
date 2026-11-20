@@ -255,10 +255,11 @@ def collect_news(sources=None, *, limit_per_source=None, write_log=True, progres
     if classification['failed']:
         failures.append(('DeepSeek分类', f"{classification['failed']} 条待重试"))
     print(f"统一新闻池：新增 {result['newCount']} 条，去重 {duplicates} 条，无效 {invalid} 条，过滤 {filtered} 条", flush=True)
+    timestamp = None
     if write_log:
         timestamp = datetime.now(pytz.timezone('Asia/Shanghai')).strftime('%Y-%m-%d %H:%M')
         log_crawler_summary(timestamp, './newslist/news.sqlite', result['newCount'], failures)
-    return {**result, 'duplicates': duplicates, 'invalid': invalid, 'filtered': filtered, 'sources': reports,
+    return {**result, 'logTime': timestamp, 'duplicates': duplicates, 'invalid': invalid, 'filtered': filtered, 'sources': reports,
             'failures': failures, 'translation': translation, 'classification': classification}
 
 if __name__ == '__main__':

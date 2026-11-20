@@ -11,6 +11,7 @@ import { topics } from './nlp.mjs'
 import { computeAnalytics } from './analytics-executor.mjs'
 import { startPreparedAnalytics } from './analytics-prepared.mjs'
 import { aiStatus } from './ai.mjs'
+import { createUsageStore } from './token-usage.mjs'
 import { EVENT_WINDOW_HOURS, generateEventLibrary, readEventLibrary } from './event-library.mjs'
 import { withFileLock } from './file-lock.mjs'
 import { installAuth } from './auth.mjs'
@@ -39,7 +40,8 @@ app.use((_req, res, next) => {
 app.get('/api/health', (_req, res) => res.set('Cache-Control', 'no-store').json({ ok: true, service: 'NewsSPY', ...aiStatus(), aiWindowHours: EVENT_WINDOW_HOURS }))
 const readNavigationSession = installAuth(app, ROOT, process.env.NEWSSPY_PUBLIC_ORIGIN, { getHomeSnapshot, getRouteSnapshot })
 export const documentNavigation = file => createNavigationHandler(file, readNavigationSession)
-const refreshSectionTopics = installSectionTopics(app, { root: ROOT, loadNews, eventFile: EVENT_LIBRARY_PATH })
+const usageStore = createUsageStore(ROOT)
+const refreshSectionTopics = installSectionTopics(app, { root: ROOT, loadNews, eventFile: EVENT_LIBRARY_PATH, usageStore })
 for (const weight of ['Regular', 'Medium', 'Bold']) {
   const name = `OPPOSans-${weight}.ttf`
   app.get(`/resources/${name}`, (_req, res) => res.sendFile(name, { root: path.join(ROOT, 'resources') }))
@@ -205,7 +207,7 @@ app.get('/api/encyclopedia', async (req, res) => {
   } catch { res.status(502).json({ error: '百科服务暂时无法连接，请稍后重试，也可直接前往百科检索。' }) }
 })
 let manualGeneration = false
-async function updateEventLibrary({ signal, progress, onReasoning = () => {}, onDelta = () => {} }) {
+async function updateEventLibrary({ signal, progress, onReasoning = () => {}, onDelta = () => {}, onUsage }) {
   await fs.mkdir(path.dirname(EVENT_LIBRARY_PATH), { recursive: true })
   return withFileLock(EVENT_LIBRARY_PATH, async () => {
     const now = new Date()
@@ -215,14 +217,16 @@ async function updateEventLibrary({ signal, progress, onReasoning = () => {}, on
       key, label, policy: rows.find(row => row.type === label)?.prompt.split('【任务与范围】')[0].trim() || label,
     }))
     signal.throwIfAborted()
-    return generateEventLibrary(EVENT_LIBRARY_PATH, news, rules, { now, signal, progress, onReasoning, onDelta })
+    return generateEventLibrary(EVENT_LIBRARY_PATH, news, rules, { now, signal, progress, onReasoning, onDelta, onUsage })
   })
 }
 
 app.post('/api/events/generate', async (req, res) => {
   if (!aiStatus().ai) return res.status(503).json({ error: '请在 webapp/.env 配置 DEEPSEEK_API_KEY 后重新启动服务。' })
   if (crawler.running || manualGeneration) return res.status(409).json({ error: '已有采集或生成任务在运行，请稍后重试。' })
+  const usageRun = usageStore.start('events')
   manualGeneration = true
+  let usageStatus = 'failed'
   const streaming = req.get('Accept')?.includes('text/event-stream')
   const controller = new AbortController()
   const disconnect = () => { if (!res.writableEnded) controller.abort() }
@@ -246,7 +250,9 @@ app.post('/api/events/generate', async (req, res) => {
       signal: controller.signal, progress,
       onReasoning: text => emit('reasoning', { text }),
       onDelta: text => emit('delta', { text }),
+      onUsage: (stage, model, usage, phase, requestId) => usageRun.record(stage, model, usage, phase, requestId),
     })
+    usageStatus = 'completed'
     if (streaming) { emit('complete', result); res.end() }
     else res.json(result)
   } catch (error) {
@@ -256,6 +262,7 @@ app.post('/api/events/generate', async (req, res) => {
     else res.status(error.status || 502).json({ error: message })
   } finally {
     clearInterval(heartbeat)
+    usageRun.finish(controller.signal.aborted ? 'interrupted' : usageStatus)
     manualGeneration = false
     res.off('close', disconnect)
     controller.abort()
@@ -274,6 +281,7 @@ function python() {
   return existsSync(local) ? local : 'python3'
 }
 app.get('/api/crawler/status', (_req, res) => res.json(crawler))
+app.get('/api/crawler/usage', (_req, res) => res.json(usageStore.list()))
 app.get('/api/crawler/schedule', (_req, res) => res.json({ ...schedule.status(), proxyConfigured: Boolean(crawlerProxy) }))
 app.put('/api/crawler/schedule', (req, res) => {
   res.json({ ...schedule.configure(req.body ?? {}), proxyConfigured: Boolean(crawlerProxy) })
@@ -306,7 +314,7 @@ function reportCrawlerProgress(update) {
   crawler.stages[phase] = { done, total, failed, skipped, source: typeof source === 'string' ? source : undefined }
 }
 
-async function collectAndUpdateEvents(action, signal) {
+async function collectAndUpdateEvents(action, signal, usageRun) {
   const proxy = action === 'collect' ? crawlerProxy : null
   if (proxy) {
     appendCrawlerLine('正在切换采集代理出口…')
@@ -316,14 +324,19 @@ async function collectAndUpdateEvents(action, signal) {
   }
   let report
   const child = spawn(python(), ['-u', path.join(APP_DIR, 'server', 'crawler.py'), '--web-status', ...(action === 'classify' ? ['--classify'] : [])], {
-    cwd: ROOT, env: { ...process.env, PYTHONDONTWRITEBYTECODE: '1', NEWSSPY_NEWS_PROXY: proxy?.url ?? '' }, signal,
+    cwd: ROOT, env: { ...process.env, PYTHONDONTWRITEBYTECODE: '1', NEWSSPY_NEWS_PROXY: proxy?.url ?? '', NEWSSPY_USAGE_EVENTS: '1' }, signal,
   })
   const exitCode = await new Promise((resolve, reject) => {
     const resultPrefix = 'NEWSSPY_CRAWLER_RESULT '
     const progressPrefix = 'NEWSSPY_CRAWLER_PROGRESS '
+    const usagePrefix = 'NEWSSPY_CRAWLER_USAGE '
     createInterface({ input: child.stdout }).on('line', line => {
       if (line.startsWith(resultPrefix)) {
-        try { report = JSON.parse(line.slice(resultPrefix.length)) } catch { report = null }
+        try { report = JSON.parse(line.slice(resultPrefix.length)); usageRun.metadata(report) } catch { report = null }
+        return
+      }
+      if (line.startsWith(usagePrefix)) {
+        try { const { stage, model, usage, phase, requestId } = JSON.parse(line.slice(usagePrefix.length)); usageRun.record(stage, model, usage, phase, requestId) } catch { appendCrawlerLine('Token 用量记录失败。') }
         return
       }
       if (line.startsWith(progressPrefix)) {
@@ -351,7 +364,7 @@ async function collectAndUpdateEvents(action, signal) {
   }
   crawler.phase = 'events'
   try {
-    const result = await updateEventLibrary({ signal, progress: (phase, message) => {
+    const result = await updateEventLibrary({ signal, onUsage: (stage, model, usage, phase, requestId) => usageRun.record(stage, model, usage, phase, requestId), progress: (phase, message) => {
       if (phase === 'merging' || phase === 'ranking' || phase === 'saving') crawler.phase = phase
       appendCrawlerLine(message)
     } })
@@ -367,7 +380,7 @@ async function collectAndUpdateEvents(action, signal) {
   // Topic generation does not change the result of a completed collection.
   if (process.env.NODE_ENV !== 'test') {
     try {
-      const results = await refreshSectionTopics({ signal })
+      const results = await refreshSectionTopics({ signal, onUsage: (stage, model, usage, phase, requestId) => usageRun.record(stage, model, usage, phase, requestId) })
       if (results.some(result => result.updated)) appendCrawlerLine('已更新栏目话题。')
     } catch (error) {
       if (signal.aborted) throw error
@@ -378,13 +391,14 @@ async function collectAndUpdateEvents(action, signal) {
 }
 
 function startCrawler(action, trigger) {
+  const usageRun = usageStore.start(action)
   Object.assign(crawler, {
     running: true, stopping: false, stopped: false, action, trigger, phase: action === 'classify' ? 'classifying' : 'collecting',
     startedAt: new Date().toISOString(), finishedAt: null, exitCode: null, eventCount: null, issue: null, stages: {}, lines: [],
   })
   const controller = new AbortController()
   crawlerController = controller
-  crawlerTask = collectAndUpdateEvents(action, controller.signal)
+  crawlerTask = collectAndUpdateEvents(action, controller.signal, usageRun)
     .then(code => {
       crawler.exitCode = code
       if (controller.signal.aborted) { crawler.stopped = true; crawler.issue = '停止请求已处理，已写入的数据保留。' }
@@ -396,6 +410,7 @@ function startCrawler(action, trigger) {
       appendCrawlerLine(crawler.issue)
     })
     .finally(() => {
+      usageRun.finish(crawler.stopped ? 'interrupted' : crawler.exitCode === 0 ? 'completed' : 'failed')
       Object.assign(crawler, { running: false, stopping: false, finishedAt: new Date().toISOString() })
       crawlerController = undefined
     })

@@ -114,6 +114,7 @@ def cli():
         print('NEWSSPY_CRAWLER_RESULT ' + json.dumps({
             'sourcesSucceeded': sum(source['ok'] for source in result.get('sources', [])),
             'classificationFailed': classification['failed'],
+            'added': result.get('newCount'), 'logTime': result.get('logTime'),
         }), flush=True)
     return 1 if result['failures'] else 0
 

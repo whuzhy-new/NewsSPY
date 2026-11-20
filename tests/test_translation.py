@@ -1,6 +1,8 @@
 """DeepSeek translation contracts. All responses and credentials are test fixtures."""
 
 import json
+from contextlib import redirect_stdout
+from io import StringIO
 import os
 from pathlib import Path
 import tempfile
@@ -166,7 +168,7 @@ class TranslationTests(unittest.TestCase):
         self.assertEqual(translation.pending_translation_pairs(), set())
 
     def test_parallel_batches_preserve_article_order_and_progress(self):
-        news = [{'title': f'Title {index}', 'body': ''} for index in range(24)]
+        news = [{'title': f'Title {index}', 'body': ''} for index in range(96)]
         workers = Barrier(3, timeout=3)
         updates = []
 
@@ -177,8 +179,22 @@ class TranslationTests(unittest.TestCase):
         with patch.object(translation, '_request_translations', side_effect=translate):
             result, report = translation.translate_news_batch(news, progress=lambda phase, **counts: updates.append((phase, counts['done'])))
         self.assertEqual([item['translated_title'] for item in result], [f"译文 {item['title']}" for item in news])
-        self.assertEqual(report['succeeded'], 24)
-        self.assertEqual(updates, [('translating', count) for count in (0, 8, 16, 24)])
+        self.assertEqual(report['succeeded'], 96)
+        self.assertEqual(updates, [('translating', count) for count in (0, 32, 64, 96)])
+
+    def test_truncated_large_batch_splits_and_reassembles_in_order(self):
+        calls = []
+        def translate(batch, _model):
+            calls.append(len(batch))
+            if len(batch) > 4:
+                raise translation.TranslationBatchError('incomplete')
+            return [(f'译文 {title}', body) for title, body in batch]
+        news = [{'title': f'Title {index}', 'body': ''} for index in range(8)]
+        with patch.object(translation, '_request_translations', side_effect=translate):
+            result, report = translation.translate_news_batch(news)
+        self.assertEqual(calls, [8, 4, 4])
+        self.assertEqual([item['translated_title'] for item in result], [f"译文 {item['title']}" for item in news])
+        self.assertEqual(report['failed'], 0)
 
     def test_rate_limit_retries_once_but_auth_failure_has_no_secret_details(self):
         rate_limited = requests.HTTPError(response=Mock(status_code=429))
@@ -193,6 +209,20 @@ class TranslationTests(unittest.TestCase):
         self.assertNotIn('private upstream content', str(caught.exception))
         self.assertNotIn('test-placeholder', str(caught.exception))
         self.request.assert_called_once()
+
+    def test_each_retry_records_real_usage_or_unknown(self):
+        response = completion([{'id': '0', 'title': '成功', 'body': ''}])
+        response.json.return_value['usage'] = {'prompt_tokens': 100, 'completion_tokens': 20, 'total_tokens': 120}
+        self.request.side_effect = [requests.Timeout(), response]
+        output = StringIO()
+        with patch.dict(os.environ, {'NEWSSPY_USAGE_EVENTS': '1'}), patch.object(translation.time, 'sleep'), redirect_stdout(output):
+            translation._request_translations([('Title', '')], 'test-model')
+        frames = [json.loads(line.split(' ', 1)[1]) for line in output.getvalue().splitlines()]
+        self.assertEqual([frame['phase'] for frame in frames], ['start', 'end', 'start', 'end'])
+        self.assertEqual(frames[0]['requestId'], frames[1]['requestId'])
+        self.assertNotEqual(frames[1]['requestId'], frames[2]['requestId'])
+        self.assertIsNone(frames[1]['usage'])
+        self.assertEqual(frames[3]['usage']['total_tokens'], 120)
 
     def test_missing_credentials_queue_original_without_network(self):
         with patch.dict(os.environ, {'DEEPSEEK_API_KEY': ''}):

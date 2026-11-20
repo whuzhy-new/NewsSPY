@@ -2,12 +2,13 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useBlocker } from 'react-router-dom'
 import { Presence, usePresenceState } from '../components/Motion'
 import Tabs, { TabPanel } from '../components/Tabs'
-import { Save, Plus, RotateCcw, Pencil, Trash2, Search, Database, History, Check, Play, RefreshCw, Terminal, Info, LoaderCircle } from 'lucide-react'
+import { Save, Plus, RotateCcw, Pencil, Trash2, Search, Database, History, Check, Play, RefreshCw, Terminal, LoaderCircle } from 'lucide-react'
 import { useData } from '../context'
 import { useAuth } from '../auth'
 import { api, categoryLabels } from '../lib'
 import type { Resource } from '../types'
 import CrawlerProgress from '../components/CrawlerProgress'
+import RunHistory from '../components/RunHistory'
 import CrawlerSchedule from '../components/CrawlerSchedule'
 import Modal from '../components/Modal'
 import { Empty, ErrorMessage, Loading, PageHeading, Pagination } from '../components/Shared'
@@ -194,7 +195,7 @@ export default function Admin() {
         </button>
       </section>
       <CrawlerSchedule finishedAt={crawler?.finishedAt} onDirtyChange={setScheduleDirty} onSavingChange={setScheduleSaving} />
-      <section className="chart-card"><h2>采集记录</h2><div className="data-table-scroll"><table className="data-table log-table"><thead><tr><th>运行时间</th><th>新闻池 / 历史栏目</th><th>新增新闻</th><th>运行结果</th></tr></thead><tbody>{[...(data?.logs || [])].reverse().map((log, i) => <tr key={i}><td>{log.time}</td><td>{log.file.endsWith('news.sqlite') ? '统一新闻池' : Object.entries(categoryLabels).find(([key]) => log.file.includes(`newslist_${key === 'taiwan' ? 'tw' : key}.csv`))?.[1] || '历史记录'}</td><td>{log.amount}</td><td><span className={log.status === '无失败爬虫' ? 'log-success' : 'log-warning'}>{log.status === '无失败爬虫' ? <Check size={13} /> : <Info size={13} />}{log.status === '无失败爬虫' ? '全部采集器正常' : log.status}</span></td></tr>)}</tbody></table></div></section>
+      <RunHistory logs={data?.logs ?? []} active={Boolean(crawler?.running || updatingTopics)} finishedAt={crawler?.finishedAt} />
     </TabPanel></div>}
     <Presence show={Boolean(editor)}>{editor && <Dialog title={editor.index < 0 ? '新增记录' : `编辑第 ${editor.index + 1} 条记录`} onClose={closeEditor} actions={<><button className="btn btn-outline" onClick={closeEditor}>取消</button><button className="btn btn-primary" onClick={() => { setRows(editor.index < 0 ? [editor.row, ...rows] : rows.map((row, i) => i === editor.index ? editor.row : row)); setDirty(true); setEditor(null) }}>应用到草稿</button></>}><div className="editor-fields">{resource?.columns.map(column => <label key={column}>{labels[column] || column}{column === 'categories' ? <div className="choice-chips">{Object.entries(categoryLabels).map(([value,label]) => <button type="button" key={value} className={editor.row.categories.split('|').includes(value) ? 'selected' : ''} onClick={() => { const values = editor.row.categories.split('|').filter(Boolean); setEditor({ ...editor, row: { ...editor.row, categories: (values.includes(value) ? values.filter(key => key !== value) : [...values,value]).join('|') } }) }}>{label}</button>)}</div> : ['body', 'translated_body', 'prompt', 'code'].includes(column) ? <textarea rows={column === 'prompt' || column === 'code' ? 8 : 4} value={editor.row[column]} onChange={e => setEditor({ ...editor, row: { ...editor.row, [column]: e.target.value } })} /> : <input readOnly={column === 'uid'} value={editor.row[column]} onChange={e => setEditor({ ...editor, row: { ...editor.row, [column]: e.target.value } })} />}</label>)}</div><p className="muted">应用到草稿后，点击「保存更改」才会写入文件。</p></Dialog>}</Presence>
     <Presence show={blocker.state === 'blocked'}>{blocker.state === 'blocked' && <Dialog title="离开数据管理" onClose={() => blocker.reset()} actions={<><button className="btn btn-outline" onClick={() => blocker.reset()}>继续编辑</button>{!writing && <button className="btn btn-primary" onClick={() => blocker.proceed()}>{hasUnsaved ? '放弃修改并离开' : '离开'}</button>}</>}><p>{writing ? '正在保存，请等待保存完成后再离开。' : hasUnsaved ? '当前有尚未保存的修改，离开将放弃这些修改。' : '保存已完成，可以离开。'}</p></Dialog>}</Presence>

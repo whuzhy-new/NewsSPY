@@ -7,6 +7,7 @@ import time
 import requests
 
 from utils.http_utils import post
+from utils.token_usage import post_with_usage
 from utils.news_pool import CATEGORIES, database, database_path, file_lock, initialize, now
 # Load the same local dotenv precedence as translation; never expose credentials.
 from utils.translate_utils import ENDPOINT, _model
@@ -36,7 +37,7 @@ def request_classifications(rows):
                     'summary': (row['translated_body'] or row['body'])[:1000]} for index, row in enumerate(rows)]}, ensure_ascii=False)}]}
     for attempt in range(2):
         try:
-            response = post(ENDPOINT, headers={'Authorization': 'Bearer ' + key}, json=payload, timeout=(8, 120), use_news_proxy=False)
+            response = post_with_usage(post, ENDPOINT, stage='classifying', model=payload['model'], headers={'Authorization': 'Bearer ' + key}, json=payload, timeout=(8, 120), use_news_proxy=False)
             break
         except requests.RequestException as exc:
             status = getattr(getattr(exc, 'response', None), 'status_code', None)

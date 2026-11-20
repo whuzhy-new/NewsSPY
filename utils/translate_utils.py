@@ -17,6 +17,7 @@ from dotenv import load_dotenv
 import requests
 
 from utils.http_utils import post
+from utils.token_usage import post_with_usage
 from utils.text_utils import replace_text
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -30,6 +31,11 @@ if not os.environ.get('DEEPSEEK_API_KEY'):
 
 
 class TranslationError(RuntimeError):
+    pass
+
+
+class TranslationBatchError(TranslationError):
+    """The provider returned an incomplete or invalid batch."""
     pass
 
 
@@ -100,7 +106,7 @@ def _request_translations(pairs, model):
     response = None
     for attempt in range(2):
         try:
-            response = post(ENDPOINT, headers={'Authorization': 'Bearer ' + key}, json=payload, timeout=(8, 120), use_news_proxy=False)
+            response = post_with_usage(post, ENDPOINT, stage='translating', model=payload['model'], headers={'Authorization': 'Bearer ' + key}, json=payload, timeout=(8, 120), use_news_proxy=False)
             break
         except requests.RequestException as exc:
             status = getattr(getattr(exc, 'response', None), 'status_code', None)
@@ -116,7 +122,7 @@ def _request_translations(pairs, model):
         data = response.json()
         choice = data['choices'][0]
         if choice.get('finish_reason') != 'stop':
-            raise TranslationError('DeepSeek 翻译未完整结束，结果未采用。')
+            raise TranslationBatchError('DeepSeek 翻译未完整结束，结果未采用。')
         parsed = json.loads(choice['message']['content'])
         translations = parsed['translations']
         if not isinstance(translations, list) or len(translations) != len(items):
@@ -142,7 +148,17 @@ def _request_translations(pairs, model):
     except TranslationError:
         raise
     except (KeyError, IndexError, TypeError, ValueError):
-        raise TranslationError('DeepSeek 翻译格式无效或条目不完整，结果未采用。') from None
+        raise TranslationBatchError('DeepSeek 翻译格式无效或条目不完整，结果未采用。') from None
+
+
+def _translate_with_split(pairs, model):
+    try:
+        return _request_translations(pairs, model)
+    except TranslationBatchError:
+        if len(pairs) <= 1:
+            raise
+        middle = len(pairs) // 2
+        return _translate_with_split(pairs[:middle], model) + _translate_with_split(pairs[middle:], model)
 
 
 def acknowledge_translations(news):
@@ -188,7 +204,7 @@ def translate_news_batch(news, requested_pairs=None, *, acknowledge=True, progre
         batches, batch, size = [], [], 0
         for pair in remaining:
             length = sum(map(len, pair))
-            if batch and (len(batch) >= 8 or size + length > 10000):
+            if batch and (len(batch) >= 32 or size + length > 20000):
                 batches.append(batch)
                 batch, size = [], 0
             batch.append(pair)
@@ -199,7 +215,7 @@ def translate_news_batch(news, requested_pairs=None, *, acknowledge=True, progre
             progress('translating', done=len(resolved), total=len(by_pair), failed=0)
         if batches:
             with ThreadPoolExecutor(max_workers=min(workers, len(batches))) as executor:
-                pending = {executor.submit(_request_translations, batch, model): batch for batch in batches}
+                pending = {executor.submit(_translate_with_split, batch, model): batch for batch in batches}
                 for completed, future in enumerate(as_completed(pending), 1):
                     batch = pending[future]
                     try:

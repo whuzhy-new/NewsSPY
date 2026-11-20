@@ -10,7 +10,7 @@ const { windowHours: FOCUS_WINDOW_HOURS, limit: FOCUS_LIMIT } = focus
 const DIRECTORY_LIMIT = 200
 const MERGE_WINDOW_HOURS = 72
 const MERGE_LIMIT = 400
-const TITLE_REVIEW_BATCH = 12
+const TITLE_REVIEW_BATCH = 24
 const TITLE_REVIEW_CONCURRENCY = 3
 // Leave room in DeepSeek's 1M-token context for instructions and generated output.
 const DISCOVERY_INPUT_BYTES = 720_000
@@ -241,7 +241,7 @@ function cleanEvents(output, publishedAt, categoryKeys, previous) {
   })
 }
 
-async function reviewMerges(events, existingById, reportsById, { signal, onReasoning, progress }) {
+async function reviewMerges(events, existingById, reportsById, { signal, onReasoning, progress, onUsage }) {
   if (events.length < 2) return []
   progress('merging', `正在查重：检查 ${events.length} 条事件…`)
   const messages = [
@@ -260,7 +260,7 @@ async function reviewMerges(events, existingById, reportsById, { signal, onReaso
       }),
     })) }) },
   ]
-  const output = await requestDeepSeekJSON(messages, { signal, onReasoning, timeout: 300000, maxTokens: 32768 })
+  const output = await requestDeepSeekJSON(messages, { signal, onReasoning, onUsage: (usage, model, phase, requestId) => onUsage?.('merging', model, usage, phase, requestId), timeout: 300000, maxTokens: 32768 })
   const unused = new Set(events.map((_, index) => index + 1))
   if (!Array.isArray(output?.merges) || output.merges.some(group => !unused.delete(group?.keep) ||
     !Array.isArray(group.archive) || !group.archive.length || group.archive.some(id => !unused.delete(id)))) {
@@ -273,7 +273,7 @@ function needsTitleReview({ name, incident }) {
   return !distinctEventName(name, incident) || [...name].length > 18 || [...incident].length > 38
 }
 
-async function reviewTitles(events, reportsById, { signal, onReasoning, progress }) {
+async function reviewTitles(events, reportsById, { signal, onReasoning, progress, onUsage }) {
   const candidates = events.filter(event => needsTitleReview(event) && event.newsID.some(id => reportsById.has(id)))
   const edits = new Map()
   if (!candidates.length) return edits
@@ -310,7 +310,7 @@ async function reviewTitles(events, reportsById, { signal, onReasoning, progress
     for (let attempt = 0; ; attempt++) {
       reviewSignal.throwIfAborted()
       try {
-        const output = await requestDeepSeekJSON(messages, { signal: reviewSignal, onReasoning, timeout: 120000, maxTokens: 8192 })
+        const output = await requestDeepSeekJSON(messages, { signal: reviewSignal, onReasoning, onUsage: (usage, model, phase, requestId) => onUsage?.('titles', model, usage, phase, requestId), timeout: 120000, maxTokens: 16384 })
         const received = new Map()
         if (!Array.isArray(output?.titles) || output.titles.length !== batch.length) {
           throw Object.assign(new Error('标题校对结果缺少事件。'), { code: 'EVENT_TITLES_INVALID' })
@@ -328,7 +328,12 @@ async function reviewTitles(events, reportsById, { signal, onReasoning, progress
         }
         return received
       } catch (error) {
-        if (attempt || !['DEEPSEEK_OUTPUT_LENGTH', 'EVENT_TITLES_INVALID'].includes(error.code)) throw error
+        if (!['DEEPSEEK_OUTPUT_LENGTH', 'EVENT_TITLES_INVALID'].includes(error.code)) throw error
+        if (attempt) {
+          if (batch.length < 2) throw error
+          const middle = Math.floor(batch.length / 2)
+          return new Map([...(await reviewBatch(batch.slice(0, middle))), ...(await reviewBatch(batch.slice(middle)))])
+        }
       }
     }
   }
@@ -397,14 +402,14 @@ function validateOrder(order, ids) {
   return order.map(id => ids[id - 1])
 }
 
-async function rankGroup(events, { label, policy, ids }, { signal, onReasoning, progress }) {
+async function rankGroup(events, { label, policy, ids }, { signal, onReasoning, progress, onUsage }) {
   if (ids.length < 2) return ids
   const messages = rankingMessages(ids.map(id => events[id - 1]), label, policy)
   let maxTokens = 32768
   for (let attempt = 1; ; attempt++) {
     signal.throwIfAborted()
     try {
-      const output = await requestDeepSeekJSON(messages, { signal, onReasoning, timeout: 300000, maxTokens })
+      const output = await requestDeepSeekJSON(messages, { signal, onReasoning, onUsage: (usage, model, phase, requestId) => onUsage?.('ranking', model, usage, phase, requestId), timeout: 300000, maxTokens })
       return validateOrder(output?.order, ids)
     } catch (error) {
       signal.throwIfAborted()
@@ -417,7 +422,7 @@ async function rankGroup(events, { label, policy, ids }, { signal, onReasoning, 
   }
 }
 
-async function rankEvents(events, rules, { now, signal, onReasoning, progress }) {
+async function rankEvents(events, rules, { now, signal, onReasoning, progress, onUsage }) {
   const groups = [
     {
       label: '全站',
@@ -444,7 +449,7 @@ async function rankEvents(events, rules, { now, signal, onReasoning, progress })
     const results = await Promise.allSettled(groups.map(({ key, label, policy }) => rankGroup(events, {
       label: `${label} · ${layer}`, policy,
       ids: key ? ids.filter(id => events[id - 1].categories.includes(key)) : ids,
-    }, { signal, progress, onReasoning: key ? undefined : onReasoning })))
+    }, { signal, progress, onUsage, onReasoning: key ? undefined : onReasoning })))
     signal.throwIfAborted()
     const failures = results.filter(result => result.status === 'rejected')
     if (failures.length) throw new Error(failures.map(result => result.reason.message).join(' '))
@@ -520,7 +525,7 @@ function commit(file, events, updates, archived, order, titleEdits, candidates, 
   } finally { db.close() }
 }
 
-export async function generateEventLibrary(file, news, rules, { now, reviewFrom, rankOnly = false, signal, progress, onReasoning, onDelta }) {
+export async function generateEventLibrary(file, news, rules, { now, reviewFrom, rankOnly = false, signal, progress, onReasoning, onDelta, onUsage }) {
   const windowStart = Math.min(reviewFrom?.getTime() ?? Infinity, now.getTime() - EVENT_WINDOW_HOURS * hour)
   const recent = rankOnly ? [] : selectEventNews(news, now, windowStart)
   const library = readEventLibrary(file)
@@ -571,7 +576,7 @@ export async function generateEventLibrary(file, news, rules, { now, reviewFrom,
     progress('thinking', `正在归并 ${articles.length} 篇待审新闻（${counts}）`)
     let streaming = false
     const output = await requestDeepSeekJSON(discoveryMessages(articles, requestScope, rules, directory), {
-      signal, onReasoning, timeout: 600000, maxTokens: 65536,
+      signal, onReasoning, onUsage: (usage, model, phase, requestId) => onUsage?.('events', model, usage, phase, requestId), timeout: 600000, maxTokens: 65536,
       onDelta: text => {
         if (!streaming) progress('generating', `正在生成事件（${counts}）`)
         streaming = true
@@ -597,7 +602,7 @@ export async function generateEventLibrary(file, news, rules, { now, reviewFrom,
     .sort((a, b) => Number(updated.has(b.eventId)) - Number(updated.has(a.eventId)) ||
       b.progressAt.localeCompare(a.progressAt) || a.eventId.localeCompare(b.eventId))
     .slice(0, MERGE_LIMIT)
-  const reviewOptions = { signal, onReasoning, progress }
+  const reviewOptions = { signal, onReasoning, progress, onUsage }
   const groups = await reviewMerges(mergeCandidates, existingById, reportsById, reviewOptions)
   const archived = applyMerges(groups, updated, publishedAt)
   const reviewable = new Map(mergeCandidates.map(event => [event.eventId, event]))
@@ -635,7 +640,7 @@ export async function generateEventLibrary(file, news, rules, { now, reviewFrom,
   }
   const events = updates.length || rankOnly ? [...eligible.filter(event => shortlist.has(event)), ...carry] : []
   let order
-  if (events.length) order = await rankEvents(events, rules, { now, signal, onReasoning, progress })
+  if (events.length) order = await rankEvents(events, rules, { now, signal, onReasoning, progress, onUsage })
   progress('saving', '正在保存事件与排序…')
   const updatedEventCount = updates.filter(event => !archived.has(event.eventId)).length
   const result = commit(file, events, updates, archived, order, titleEdits, pending, {

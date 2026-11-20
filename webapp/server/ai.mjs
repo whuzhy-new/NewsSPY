@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { createEventMessages } from './event-prompts.mjs'
 import { readSSE } from '../shared/sse.mjs'
 
@@ -28,7 +29,19 @@ export async function generateEvents(news, rules, { categoryLabel, articleLimit 
   return events
 }
 
-export async function requestDeepSeekJSON(messages, { signal, onDelta = () => {}, onReasoning = () => {}, onStart = () => {}, timeout = 120000, maxTokens = 16384 } = {}) {
+export async function requestDeepSeekJSON(messages, options = {}) {
+  if (!aiStatus().ai) throw new Error('请配置 DEEPSEEK_API_KEY。')
+  let usage = null
+  const requestId = randomUUID()
+  options.onUsage?.(null, aiStatus().aiModel, 'start', requestId)
+  try {
+    return await requestDeepSeekJSONInner(messages, { ...options, captureUsage: value => { usage = value } })
+  } finally {
+    options.onUsage?.(usage, aiStatus().aiModel, 'end', requestId)
+  }
+}
+
+async function requestDeepSeekJSONInner(messages, { signal, onDelta = () => {}, onReasoning = () => {}, onStart = () => {}, captureUsage, timeout = 120000, maxTokens = 16384 } = {}) {
   if (!aiStatus().ai) throw new Error('请配置 DEEPSEEK_API_KEY。')
   let response
   const deadline = AbortSignal.timeout(timeout)
@@ -66,6 +79,7 @@ export async function requestDeepSeekJSON(messages, { signal, onDelta = () => {}
       if (frame.data === '[DONE]') { ended = true; break }
       let chunk
       try { chunk = JSON.parse(frame.data) } catch { throw new Error('DeepSeek 流式数据无法解析，结果未保存，请重试。') }
+      if (chunk.usage) captureUsage(chunk.usage)
       if (chunk.error) throw new Error('DeepSeek 生成中断，结果未保存，请稍后重试。')
       const choice = chunk.choices?.[0]
       if (choice?.finish_reason) finishReason = choice.finish_reason
