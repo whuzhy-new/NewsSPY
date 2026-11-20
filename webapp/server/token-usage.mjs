@@ -15,9 +15,11 @@ export function normalizeUsage(raw) {
 // Each line is durable as soon as a response arrives, including unsuccessful or interrupted calls.
 export function createUsageStore(root) {
   const folder = path.join(root, 'webapp', '.runtime', 'token-usage')
+  const completedSummaries = new Map()
   function append(id, event) {
     mkdirSync(folder, { recursive: true, mode: 0o700 })
     appendFileSync(path.join(folder, `${id}.jsonl`), JSON.stringify(event) + '\n', { mode: 0o600 })
+    completedSummaries.delete(id)
   }
   const active = new Set()
   function start(kind) {
@@ -43,25 +45,61 @@ export function createUsageStore(root) {
       finish(status) { append(id, { type: 'finish', status, finishedAt: new Date().toISOString() }); active.delete(id) },
     }
   }
-  function list() {
+  function readRun(id, summaryOnly = false) {
+    if (summaryOnly && completedSummaries.has(id)) return completedSummaries.get(id)
+    try {
+      const events = readFileSync(path.join(folder, `${id}.jsonl`), 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line))
+      const start = events.find(event => event.type === 'start')
+      if (!start) return null
+      const finish = events.findLast(event => event.type === 'finish')
+      const { lines, ...metadata } = Object.assign({}, ...events.filter(event => event.type === 'metadata').map(({ type, ...data }) => data))
+      const run = { ...start, ...metadata, added: metadata.added ?? null, logTime: metadata.logTime ?? null, status: finish?.status ?? (active.has(start.id) ? 'running' : 'interrupted'), finishedAt: finish?.finishedAt ?? null }
+      if (finish) completedSummaries.set(id, run)
+      if (summaryOnly) return run
+      const calls = new Map()
+      for (const event of events.filter(event => event.type === 'usage')) {
+        if (event.phase === 'start') calls.set(event.requestId, { stage: event.stage, model: event.model, startedAt: event.at, usage: null, pending: true })
+        else if (event.phase === 'end') calls.set(event.requestId, { ...calls.get(event.requestId), stage: event.stage, model: event.model, startedAt: calls.get(event.requestId)?.startedAt ?? event.at, usage: event.usage, pending: false })
+      }
+      return { ...run, lines, calls: [...calls.values()] }
+    } catch { return null }
+  }
+  function list({ summaryOnly = false } = {}) {
     let files
     try { files = readdirSync(folder).filter(name => /^[\da-f-]{36}\.jsonl$/.test(name)) }
     catch (error) { if (error.code === 'ENOENT') return []; throw error }
-    return files.flatMap(name => {
-      try {
-        const events = readFileSync(path.join(folder, name), 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line))
-        const start = events.find(event => event.type === 'start')
-        if (!start) return []
-        const finish = events.findLast(event => event.type === 'finish')
-        const calls = new Map()
-        for (const event of events.filter(event => event.type === 'usage')) {
-          if (event.phase === 'start') calls.set(event.requestId, { stage: event.stage, model: event.model, startedAt: event.at, usage: null, pending: true })
-          else if (event.phase === 'end') calls.set(event.requestId, { ...calls.get(event.requestId), stage: event.stage, model: event.model, startedAt: calls.get(event.requestId)?.startedAt ?? event.at, usage: event.usage, pending: false })
-        }
-        const metadata = Object.assign({}, ...events.filter(event => event.type === 'metadata').map(({ type, ...data }) => data))
-        return [{ ...start, ...metadata, added: metadata.added ?? null, logTime: metadata.logTime ?? null, status: finish?.status ?? (active.has(start.id) ? 'running' : 'interrupted'), finishedAt: finish?.finishedAt ?? null, calls: [...calls.values()] }]
-      } catch { return [] }
-    }).sort((a, b) => b.startedAt.localeCompare(a.startedAt))
+    return files.map(name => readRun(name.slice(0, -6), summaryOnly)).filter(Boolean)
+      .sort((a, b) => b.startedAt.localeCompare(a.startedAt) || a.id.localeCompare(b.id))
   }
-  return { start, list }
+  return { start, list, readRun }
+}
+
+export function runHistoryPage(runs, logs, requestedPage) {
+  const pageSize = 20
+  const logsByRun = new Map()
+  const used = new Set()
+  const key = (time, added) => `${time}/${added}`
+  logs.forEach((log, index) => {
+    if (!log.time || !log.file?.endsWith('news.sqlite') || !log.amount?.trim()) return
+    const match = key(log.time, Number(log.amount))
+    // Legacy rows are linked only when the timestamp and count identify one row.
+    logsByRun.set(match, logsByRun.has(match) ? null : index)
+  })
+  const entries = runs.map(run => {
+    const index = run.kind === 'collect' && logsByRun.get(key(run.logTime, run.added))
+    const match = Number.isInteger(index) && !used.has(index)
+    if (match) used.add(index)
+    return { id: run.id, time: Date.parse(run.startedAt) || 0, run, log: match ? logs[index] : undefined }
+  })
+  logs.forEach((log, index) => {
+    if (used.has(index)) return
+    const time = Date.parse((log.time ?? '').replace(' ', 'T') + ':00+08:00') || 0
+    entries.push({ id: `legacy-${index}`, time, log })
+  })
+  entries.sort((a, b) => b.time - a.time)
+  const total = entries.length
+  const page = Math.min(requestedPage, Math.max(1, Math.ceil(total / pageSize)))
+  const offset = (page - 1) * pageSize
+  const records = entries.slice(offset, offset + pageSize).map(({ id, run, log }) => ({ id, run, log }))
+  return { records, total, page, pageSize }
 }

@@ -858,6 +858,7 @@ input:not([type=range]):focus, textarea:focus, select:focus { border-color: var(
 .insight-exploration-actions { display: flex; justify-content: flex-end; padding-bottom: var(--space-8); font-size: var(--font-2xs); color: var(--color-muted); }
 .insight-settings input[type=color] { width: 28px; height: 25px; padding: var(--space-4); }
 
+.run-history-heading { scroll-margin-top: calc(var(--topbar-height) + var(--space-20)); }
 .run-table-wrap { margin-top: var(--space-16); }
 .run-table td, .stage-table td { vertical-align: top; white-space: normal; overflow-wrap: anywhere; }
 .run-table td.run-action { min-width: 0; }

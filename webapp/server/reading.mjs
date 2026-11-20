@@ -545,7 +545,6 @@ export async function getRouteSnapshot(rawScope, role, { pagedArchive = false, p
   const focus = selectFocus(data.eventLibrary, now)?.events ?? []
   const recommendations = separateNavigation ? undefined : focus.map(({ eventId, name, incident }) => compact
     ? { eventId, name: name?.trim() || incident } : { eventId, name, incident })
-  const logs = scope === '/admin' && role === 'admin' ? data.logs : []
   const isLibrary = Boolean(data.eventLibrary)
   const legacy = Object.fromEntries(Object.entries(data.events).map(([key, value]) =>
     [key, { generatedAt: value.generatedAt, events: isLibrary ? [] : value.events }]))
@@ -655,7 +654,7 @@ export async function getRouteSnapshot(rawScope, role, { pagedArchive = false, p
     }
   }
   const reports = archiveReports ?? (archive ? news.map(report => compactArchiveReport(report, slimAnalysis)) : news.map(compactReport))
-  return { ...data, news: reports, logs, events: legacy, recommendations, archive, initialAnalysis, initialAnalysisExpiresAt, section: sectionPreview, reprintGroups,
+  return { ...data, news: reports, events: legacy, recommendations, archive, initialAnalysis, initialAnalysisExpiresAt, section: sectionPreview, reprintGroups,
     eventPage: eventPreview, eventDetail: detailPreview,
     eventLibrary: data.eventLibrary && { ...data.eventLibrary, events } }
 }

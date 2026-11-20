@@ -11,6 +11,7 @@ import { stringify } from 'csv-stringify/sync'
 import { readSSE } from '../shared/sse.mjs'
 import { analysisSampleRef, similarReportIds, unpackAnalysis } from '../shared/analysis-wire.mjs'
 import { generateEventLibrary, readEventLibrary } from '../server/event-library.mjs'
+import { createUsageStore } from '../server/token-usage.mjs'
 import { foldEventReprints, foldReprints, indexReprints } from '../shared/reprints.mjs'
 
 function deepSeekReply(content, finish_reason = 'stop', done = true) {
@@ -245,7 +246,47 @@ test('a fresh checkout without a crawler log still loads the workspace', async (
     const response = await request('/api/bootstrap')
     assert.equal(response.status, 200)
     assert.deepEqual((await response.json()).logs, [])
+    assert.deepEqual(await (await request('/api/crawler/usage')).json(), { records: [], page: 1, pageSize: 20, total: 0 })
   } finally { await fs.rename(backup, log) }
+})
+test('run history merges legacy collection records before paginating and keeps standalone event runs', async () => {
+  const file = 'logging/crawler_log.csv'
+  const stored = path.join(root, 'webapp/.runtime/token-usage')
+  const original = await fs.readFile(path.join(root, file))
+  const logs = Array.from({ length: 22 }, (_, index) => ({
+    time: `2025-10-01 09:${String(index).padStart(2, '0')}`, file: './newslist/news.sqlite', amount: index, status: '无失败爬虫',
+  }))
+  try {
+    await csv(file, logs, ['time', 'file', 'amount', 'status'])
+    const usage = createUsageStore(root)
+    const collection = usage.start('collect')
+    collection.metadata({ added: 1, logTime: logs[1].time })
+    collection.finish('completed')
+    const generation = usage.start('events')
+    generation.metadata({ eventCount: 7 })
+    generation.finish('completed')
+    const response = await request('/api/crawler/usage')
+    assert.equal(response.status, 200)
+    const first = await response.json()
+    const second = await (await request('/api/crawler/usage?page=2')).json()
+    assert.equal(first.page, 1)
+    assert.equal(first.records.length, 20)
+    assert.equal(first.total, 23)
+    assert.equal(second.page, 2)
+    assert.equal(second.total, 23)
+    assert.deepEqual(second.records.map(item => item.log.amount), ['3', '2', '0'])
+    assert.equal(new Set([...first.records, ...second.records].map(item => item.id)).size, 23)
+    assert.equal(first.records.find(item => item.run?.kind === 'collect').log.amount, '1')
+    assert.equal(first.records.find(item => item.run?.kind === 'events').run.eventCount, 7)
+    assert.deepEqual(await (await request('/api/crawler/usage?page=999')).json(), second)
+    for (const query of ['0', '-1', '1.5', '9007199254740992', '1&page=2']) {
+      assert.equal((await request(`/api/crawler/usage?page=${query}`)).status, 400)
+    }
+    assert.deepEqual((await (await request('/api/bootstrap')).json()).logs, [])
+  } finally {
+    await fs.writeFile(path.join(root, file), original)
+    await fs.rm(stored, { recursive: true, force: true })
+  }
 })
 test('route snapshots keep detail and admin requests from transferring the news archive', async () => {
   const scope = `/news/${uid('new')}`
@@ -263,7 +304,7 @@ test('route snapshots keep detail and admin requests from transferring the news 
   assert.deepEqual(exported.map(row => row.uid), results.archive.cardIds)
   const admin = await (await request('/api/reading?scope=/admin')).json()
   assert.equal(admin.news.length, 0)
-  assert.equal(admin.logs.length, 1)
+  assert.deepEqual(admin.logs, [])
   assert.equal((await request('/api/reading?scope=/unknown')).status, 404)
 })
 test('archive pages preserve filtering, report order and access control across offsets', async () => {
@@ -845,7 +886,8 @@ test('the crawler updates the event library after classification, including part
   assert.equal(calls, 3)
   assert.equal(mergeCalls, 1)
   assert.equal((await data.bootstrap()).eventLibrary.events[0].incident, '采集后自动生成事件')
-  const recorded = (await (await request('/api/crawler/usage')).json()).find(run => run.kind === 'collect' && run.eventCount === 1)
+  const { records } = await (await request('/api/crawler/usage')).json()
+  const recorded = records.find(({ run }) => run?.kind === 'collect' && run.eventCount === 1).run
   assert.equal(recorded.calls.find(call => call.stage === 'classifying').usage.total, 120)
   assert.ok(recorded.lines.some(line => line.includes('新闻焦点已更新')))
   assert.ok(recorded.calls.some(call => call.stage === 'events'))

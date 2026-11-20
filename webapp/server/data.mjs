@@ -140,18 +140,19 @@ export async function readNewsSnapshot() {
 export function readLegacyEvents(news) {
   return Promise.all(Object.keys(CATEGORIES).map(async category => [category, await readEvents(category, news)])).then(Object.fromEntries)
 }
+const crawlerLogFile = 'logging/crawler_log.csv'
+export const readCrawlerLogs = withSnapshotCache([path.join(ROOT, crawlerLogFile)], async () => {
+  try { return (await readCSV(crawlerLogFile)).rows }
+  catch (error) { if (error.code === 'ENOENT') return []; throw error }
+})
 const bootstrapFiles = [
   ...newsFiles, EVENT_LIBRARY_PATH, `${EVENT_LIBRARY_PATH}-wal`, path.join(ROOT, RESOURCES.logos.file),
-  path.join(ROOT, 'logging/crawler_log.csv'),
   ...Object.values(CATEGORIES).flatMap(category => category.summary ? [path.join(ROOT, category.summary)] : []),
 ]
 export const bootstrap = withSnapshotCache(bootstrapFiles, async () => {
-  const [data, logs] = await Promise.all([readNewsSnapshot(), readCSV('logging/crawler_log.csv').catch(error => {
-    if (error.code === 'ENOENT') return { rows: [] }
-    throw error
-  })])
+  const data = await readNewsSnapshot()
   const events = data.eventLibrary ? eventViews(data.eventLibrary, CATEGORIES) : await readLegacyEvents(data.news)
-  return { ...data, logs: logs.rows, events,
+  return { ...data, logs: [], events,
     capabilities: { ...aiStatus(), aiWindowHours: EVENT_WINDOW_HOURS } }
 })
 function resourceConfig(key) {

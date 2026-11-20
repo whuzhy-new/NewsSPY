@@ -6,12 +6,12 @@ import { fileURLToPath } from 'node:url'
 import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
 import dotenv from 'dotenv'
-import { ROOT, EVENT_LIBRARY_PATH, CATEGORIES, RESOURCES, bootstrap, loadNews, readCSV, getResource, saveResource, listBackups, restoreResource } from './data.mjs'
+import { ROOT, EVENT_LIBRARY_PATH, CATEGORIES, RESOURCES, bootstrap, loadNews, readCSV, readCrawlerLogs, getResource, saveResource, listBackups, restoreResource } from './data.mjs'
 import { topics } from './nlp.mjs'
 import { computeAnalytics } from './analytics-executor.mjs'
 import { startPreparedAnalytics } from './analytics-prepared.mjs'
 import { aiStatus } from './ai.mjs'
-import { createUsageStore } from './token-usage.mjs'
+import { createUsageStore, runHistoryPage } from './token-usage.mjs'
 import { EVENT_WINDOW_HOURS, generateEventLibrary, readEventLibrary } from './event-library.mjs'
 import { withFileLock } from './file-lock.mjs'
 import { installAuth } from './auth.mjs'
@@ -286,7 +286,16 @@ function python() {
   return existsSync(local) ? local : 'python3'
 }
 app.get('/api/crawler/status', (_req, res) => res.json(crawler))
-app.get('/api/crawler/usage', (_req, res) => res.json(usageStore.list()))
+app.get('/api/crawler/usage', async (req, res) => {
+  const { page = '1' } = req.query
+  if (typeof page !== 'string' || !/^[1-9]\d*$/.test(page) || !Number.isSafeInteger(Number(page))) {
+    return res.status(400).json({ error: '无效的运行记录页码。' })
+  }
+  const logs = await readCrawlerLogs()
+  const result = runHistoryPage(usageStore.list({ summaryOnly: true }), logs, Number(page))
+  const records = result.records.map(entry => entry.run ? { ...entry, run: usageStore.readRun(entry.id) ?? { ...entry.run, calls: [] } } : entry)
+  res.json({ ...result, records })
+})
 app.get('/api/crawler/schedule', (_req, res) => res.json({ ...schedule.status(), proxyConfigured: Boolean(crawlerProxy) }))
 app.put('/api/crawler/schedule', (req, res) => {
   res.json({ ...schedule.configure(req.body ?? {}), proxyConfigured: Boolean(crawlerProxy) })

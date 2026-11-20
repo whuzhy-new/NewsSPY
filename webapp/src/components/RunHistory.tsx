@@ -1,7 +1,7 @@
-import { Fragment, useEffect, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { api, formatDate, categoryLabels } from '../lib'
 import type { Log } from '../types'
-import { Empty, ErrorMessage, Loading } from './Shared'
+import { Empty, ErrorMessage, Loading, Pagination } from './Shared'
 import { formatEstimate } from '../token-pricing'
 
 type Usage = { input: number; output: number; total: number; cached: number | null; reasoning: number | null }
@@ -9,6 +9,7 @@ type Call = { stage: string; model: string; startedAt: string; usage: Usage | nu
 type Run = { id: string; kind: string; startedAt: string; finishedAt: string | null; status: string; calls: Call[]; added: number | null; logTime: string | null;
   eventCount?: number; archivedCount?: number; titleCount?: number; topicsUpdated?: number; sourcesSucceeded?: number; sourcesFailed?: number;
   translationFailed?: number; classificationFailed?: number; issue?: string; lines?: string[] }
+type HistoryPage = { records: { id: string; run?: Run; log?: Log }[]; page: number; pageSize: number; total: number }
 const stages: Record<string, string> = {
   translating: '翻译', classifying: '新闻分类', events: '生成事件', merging: '事件查重', titles: '标题校对', ranking: '事件排序',
   topic_catalogue: '话题目录', topic_assignment: '话题归类',
@@ -25,46 +26,57 @@ function summary(calls: Call[]) {
 }
 
 // Run history owns loading and refresh; it is separate from the live crawler progress.
-export default function RunHistory({ logs, active, finishedAt }: { logs: Log[]; active: boolean; finishedAt: string | null | undefined }) {
-  const [runs, setRuns] = useState<Run[] | null>(null)
+export default function RunHistory({ active, finishedAt }: { active: boolean; finishedAt: string | null | undefined }) {
+  const [page, setPage] = useState(1)
+  const [history, setHistory] = useState<HistoryPage | null>(null)
   const [error, setError] = useState('')
   const [retry, setRetry] = useState(0)
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set())
+  const heading = useRef<HTMLHeadingElement>(null)
+  const displayedPage = useRef<number>(null)
   useEffect(() => {
-    let stopped = false
+    const controller = new AbortController()
+    let loading = false
     const load = async () => {
-      try { const result = await api<Run[]>('/api/crawler/usage'); if (!stopped) { setRuns(result); setError('') } }
-      catch (e) { if (!stopped) setError((e as Error).message) }
+      if (loading) return
+      loading = true
+      try {
+        const result = await api<HistoryPage>(`/api/crawler/usage?page=${page}`, { signal: controller.signal })
+        if (controller.signal.aborted) return
+        setHistory(result)
+        setError('')
+        if (result.page !== page) setPage(result.page)
+      } catch (e) {
+        if (!controller.signal.aborted) setError((e as Error).message)
+      } finally { loading = false }
     }
     void load()
-    const timer = active ? setInterval(() => void load(), 3000) : undefined
-    return () => { stopped = true; if (timer) clearInterval(timer) }
-  }, [active, finishedAt, retry])
+    const timer = active && page === 1 ? setInterval(() => void load(), 3000) : undefined
+    return () => { controller.abort(); if (timer) clearInterval(timer) }
+  }, [page, active, finishedAt, retry])
+  useEffect(() => {
+    if (!history) return
+    if (displayedPage.current !== null && displayedPage.current !== history.page) {
+      heading.current?.focus({ preventScroll: true })
+      heading.current?.scrollIntoView({ block: 'start' })
+    }
+    displayedPage.current = history.page
+  }, [history])
   const toggle = (id: string) => setExpanded(previous => {
     const next = new Set(previous)
     if (next.has(id)) next.delete(id); else next.add(id)
     return next
   })
-  const available = new Set(logs.map((_, index) => index))
-  const paired = new Map<string, Log>()
-  for (const run of runs ?? []) {
-    if (run.kind !== 'collect' || !run.logTime || run.added === null) continue
-    const candidates = [...available].filter(index => logs[index].time === run.logTime && logs[index].file.endsWith('news.sqlite') && Number(logs[index].amount) === run.added)
-    if (candidates.length === 1) { paired.set(run.id, logs[candidates[0]]); available.delete(candidates[0]) }
-  }
-  const entries = [
-    ...(runs ?? []).map(run => ({ sort: Date.parse(run.startedAt), run, log: paired.get(run.id) })),
-    ...[...available].map(index => ({ sort: Date.parse(logs[index].time.replace(' ', 'T') + ':00+08:00') || 0, run: undefined, log: logs[index] })),
-  ].sort((a, b) => b.sort - a.sort)
-  return <section className="chart-card"><h2>运行记录</h2>
+  return <section className="chart-card"><h2 ref={heading} className="run-history-heading" tabIndex={-1}>运行记录</h2>
     <p className="muted">费用按 <a href="https://api-docs.deepseek.com/zh-cn/quick_start/pricing/" target="_blank" rel="noreferrer">DeepSeek 官方价格</a>估算（2026-11-21）；节假日或缓存用量不确定时显示区间。</p>
     {error && <><ErrorMessage>运行记录读取失败：{error}</ErrorMessage><button className="text-button" onClick={() => setRetry(value => value + 1)}>重新读取</button></>}
-    {!runs && !error ? <Loading label="正在读取运行记录" /> : entries.length ? <div className="data-table-scroll run-table-wrap"><table className="data-table run-table">
+    {history && page !== history.page && !error && <p role="status" className="muted">正在读取第 {page} 页</p>}
+    {!history && !error ? <Loading label="正在读取运行记录" /> : history?.records.length ? <><div className="data-table-scroll run-table-wrap"><table className="data-table run-table">
       <thead><tr><th>运行时间</th><th>任务</th><th>新增新闻</th><th>更新事件</th><th>运行结果</th><th>Token</th><th>估算费用</th><th><span className="visually-hidden">操作</span></th></tr></thead>
-      <tbody>{entries.map(({ run, log }, entryIndex) => {
+      <tbody>{history.records.map(({ run, log, id: entryId }) => {
         if (!run && log) {
-          const category = log.file.endsWith('news.sqlite') ? '统一新闻池' : Object.entries(categoryLabels).find(([key]) => log.file.includes(`newslist_${key === 'taiwan' ? 'tw' : key}.csv`))?.[1] || '历史记录'
-          return <tr key={`legacy-${entryIndex}`}><td data-label="运行时间">{log.time}</td><td data-label="任务">{category}</td><td data-label="新增新闻">{log.amount}</td><td data-label="更新事件">—</td><td data-label="运行结果">{log.status === '无失败爬虫' ? '全部采集器正常' : log.status}</td><td data-label="Token">未记录</td><td data-label="估算费用">—</td><td /></tr>
+          const category = log.file?.endsWith('news.sqlite') ? '统一新闻池' : Object.entries(categoryLabels).find(([key]) => log.file?.includes(`newslist_${key === 'taiwan' ? 'tw' : key}.csv`))?.[1] || '历史记录'
+          return <tr key={entryId}><td data-label="运行时间">{log.time}</td><td data-label="任务">{category}</td><td data-label="新增新闻">{log.amount}</td><td data-label="更新事件">—</td><td data-label="运行结果">{log.status === '无失败爬虫' ? '全部采集器正常' : log.status}</td><td data-label="Token">未记录</td><td data-label="估算费用">—</td><td /></tr>
         }
         if (!run) return null
         const id = `run-detail-${run.id}`, isOpen = expanded.has(run.id)
@@ -113,6 +125,6 @@ export default function RunHistory({ logs, active, finishedAt }: { logs: Log[]; 
           </div>
         </td></tr>}</Fragment>
       })}</tbody>
-    </table></div> : !error && <Empty title="暂无运行记录" />}
+    </table></div><Pagination page={history.page} pageSize={history.pageSize} total={history.total} onChange={next => { setError(''); setPage(next) }} /></> : !error && <Empty title="暂无运行记录" description="" />}
   </section>
 }
