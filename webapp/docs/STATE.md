@@ -3,8 +3,8 @@
 更新于 2026-11-21，北京时间。
 
 - 生产 https://newsspy.octoai.cc，Lighthouse 新加坡，Caddy 2.11.9 和 systemd `newsspy`。应用目录 `/opt/newsspy/webapp`，loopback 端口 3000。公开 HTTPS 支持 HTTP/2 和 HTTP/3，QUIC 0-RTT 关闭。
-- 当前发布 `20261121-interaction-fixes`。前端入口 `index-C33aPmQe.js`，样式 `index-G5lk79uU.css`。回滚目录 `/opt/newsspy/webapp/.runtime/release-backups/20261121-interaction-fixes` 保存了上一版入口；旧版哈希资源保留。
-- 线上检查确认应用与 Caddy 均运行，回环健康检查通过，入口引用的 24 个 JS/CSS 依赖和 3 个完整字体文件都可访问。
+- 当前发布 `20261121-review-fixes-retry`，发布源码提交 `d5639239e2b6a8332cf9bf4d0f6f6e993f9a90e5`。前端入口 `index-DoVNX_-t.js`；回滚目录 `/opt/newsspy/webapp/.runtime/release-backups/20261121-review-fixes-retry` 保存了上一版入口和服务模块，旧版哈希资源保留。
+- 线上检查确认应用与 Caddy 均运行，回环和公网健康检查通过，入口引用的 25 个 JS/CSS 依赖和 3 个完整字体文件都可访问。
 - 普通/高级搜索和导航事件推荐已上线。首页与路由读模型、首次字体延后、仓库全文匹配与按需导出、事件详情延迟资源恢复与分析优化已上线。
 - 截图中的事件详情已恢复。线上发布脚本曾改名延迟 CSS 而未同步 JS 中的引用，故障资源已补齐。浏览器模拟一次样式 404 后验证自动恢复。
 - [11 月 17 日性能报告](PERFORMANCE_2026-11-17.md)记录分页、分析工作线程、索引传输和离线预计算。源站默认数读／全量接口测得 90／73 ms。公网数读首页正文为 1.80／1.93 秒，切换已预计算的全量统计为 550／535 ms。百度百科的历史适配服务无法解析，直接检索链接仍可用。
@@ -40,5 +40,7 @@
 - 11 月 20 日启用北京时间分时段采集，11:00–23:00 每 120 分钟，夜间每 360 分钟，每日 05:00、11:00、13:00、15:00、17:00、19:00、21:00、23:00 共 8 次。调度按固定时间点计算，设置页可编辑时段和间隔，并兼容固定间隔模式。发布任务 `inv-mbecvw034h`，回滚目录 `/opt/newsspy/webapp/.runtime/release-backups/20261120-daily-schedule`。116 项 Node 测试、104 项 Python 测试通过，线上桌面／移动设置页及 24 个 JS/CSS、3 个字体已核对。初版截图在 `webapp/.runtime/screenshots/daily-schedule-2026-11-20/`。随后通过管理员调度接口将日间间隔从 90 改为 120 分钟，配置任务 `inv-hbed470q52`。配置备份 `/opt/newsspy/webapp/.runtime/schedule-backups/2026-11-20T15-38-54.544Z-before-120.json`，最新截图在 `webapp/.runtime/screenshots/schedule-120-2026-11-20/`。
 
 项目入口见 [PROJECT_MAP](PROJECT_MAP.md)。云端核对和回滚见 [OPERATIONS](OPERATIONS.md)。
+
+- 11 月 21 日发布交互评审修复，任务 `inv-hbefgm0q7h`。发布前先推送并核对 GitHub 提交，校验 24 个传输分片、发布包及 48 个文件；仅更新前后端代码与静态资源，保留线上数据库、环境变量、采集记录和调度。线上核对登录后首页、栏目、事件详情直达刷新、历史事件关键词检索及续页、仓库筛选和管理页，采集计划仍为北京时间 11:00–23:00 每 120 分钟、其余时段每 360 分钟。隔离环境验证事件键盘返回焦点、分析下钻返回、生成确认取消；123 项 Node 测试、104 项 Python 测试及构建通过。桌面和移动端截图保存在 `webapp/.runtime/screenshots/interaction-fix-2026-11-21/`。首次发布任务 `inv-nbeffqg09s` 因服务启动后立即健康检查而过早失败并自动回滚，已核实旧版恢复后加入有限时间就绪轮询并重新发布。未在线上运行采集或事件生成；真实 OAuth 客户端回调、真实设备与读屏器尚未验证。
 
 - 11 月 21 日发布交互修复，任务 `inv-kbedws0qsn`。仅替换前端入口并增加哈希静态资源，未重启服务或替换线上数据库、配置与运行记录。发布前校验全部 17 个传输分片和资源包 SHA-256，逐项核对 42 个原件及 Brotli 文件；公网入口的 24 个 JS/CSS 依赖与 3 个字体通过校验。已登录线上核对首页、栏目、仓库到报道详情的页内返回、事件详情直达与刷新、搜索推荐和管理页未保存提示；移动端提示截图保存在 `webapp/.runtime/screenshots/online-interaction-2026-11-21/`。发布前 117 项 Node 测试和虚拟环境 104 项 Python 测试通过，构建通过；系统 Python 缺少 `python-dotenv`。
