@@ -118,7 +118,7 @@ export default function Feed({ category }: { category: Category }) {
   </div>
 
   const topics = [{ id: '', label: '焦点' }, ...(sections?.topics ?? [])]
-  if (!topics.some(item => item.id === sectionId)) topics.push({ id: sectionId, label: section?.label ?? '话题' })
+  if (!topics.some(item => item.id === sectionId)) topics.push({ id: sectionId, label: section?.label ?? '话题已失效' })
   const hasTabs = pilot && !fullLatest
   const focusLinks = <nav className="section-focus-nav" aria-label="栏目阅读入口">
     <a href="#section-latest" className="section-feed-link">即时<ArrowDown size={14} aria-hidden="true" /></a>
@@ -153,7 +153,7 @@ export default function Feed({ category }: { category: Category }) {
         view={view} summary={summary} images={images} refresh={refresh} endpoint={`/api/reading/sections/${category}`} showCategory={false} /> :
       <NewsResults key={JSON.stringify([filters, sectionId])}
       news={reading.cards} sources={reading.sources} view={view} showSummary={summary} showImage={images} showCategory={false} /> :
-      sectionId && !section ? <Empty title="该话题已结束或不存在" description="" /> : <Empty>
+      sectionId && !section ? <Empty title="该话题已结束或不存在" description=""><Link className="btn" to={`/${category}`}>返回栏目焦点</Link><Link className="btn" to={viewHref('latest')}>查看即时新闻</Link></Empty> : <Empty>
         {hasFilters(filters) && <button className="btn" type="button" onClick={() => setFilters(blankFilters)}>清除搜索</button>}
       </Empty>)}
   </section>

@@ -18,7 +18,7 @@
 .keyword-search:focus-within {
   border-color: var(--color-focus-ring);
   background: var(--color-background);
-  box-shadow: 0 0 0 1px var(--color-focus-ring);
+  box-shadow: 0 0 0 2px var(--color-focus-ring);
 }
 .keyword-search input {
   flex: 1;
@@ -120,7 +120,7 @@
   border-radius: var(--radius-control);
   color: var(--color-muted);
 }
-.advanced-search-input:focus-within { border-color: var(--color-focus-ring); color: var(--color-brand-text); }
+.advanced-search-input:focus-within { border-color: var(--color-focus-ring); color: var(--color-brand-text); box-shadow: 0 0 0 2px var(--color-focus-ring); }
 .advanced-search-input > svg { flex: none; }
 .advanced-search-input > input {
   flex: 1;

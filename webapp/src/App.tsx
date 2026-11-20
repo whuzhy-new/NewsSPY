@@ -57,7 +57,7 @@ export default function App() {
   if (user && pathname === '/oauth/authorize') return <ErrorBoundary>
     <Suspense fallback={<Loading label="正在读取授权请求" />}><routePages.consent.View /></Suspense>
   </ErrorBoundary>
-  const forbidden = <Empty title="需要管理员权限"><Link to="/" className="btn btn-primary">返回工作台</Link></Empty>
+  const forbidden = <Empty title="需要管理员权限" description="请使用管理员账号访问。"><Link to="/" className="btn btn-primary">返回工作台</Link></Empty>
   return <ErrorBoundary resetKey={pathname}><a className="skip-link" href="#main-content">跳到正文</a>
     {!session ? <Layout><SessionCheck /></Layout> : user ? <DataProvider key={user.id}><Routes><Route element={<Layout />}>
       <Route path="open-platform" element={<Suspense fallback={<Loading />}><routePages.platform.View /></Suspense>}>
@@ -76,7 +76,7 @@ export default function App() {
         <Route path="account" element={<routePages.account.View />} />
         <Route path="admin/accounts" element={canManage ? <routePages.accounts.View /> : forbidden} />
         <Route path="admin" element={canManage ? <routePages.admin.View /> : forbidden} />
-        <Route path="*" element={<Empty title="没有找到这个页面"><Link to="/" className="btn btn-primary">返回工作台</Link></Empty>} />
+        <Route path="*" element={<Empty title="没有找到这个页面" description="请检查地址，或返回工作台。"><Link to="/" className="btn btn-primary">返回工作台</Link></Empty>} />
       </Route>
     </Route></Routes></DataProvider> : <Login />}
   </ErrorBoundary>

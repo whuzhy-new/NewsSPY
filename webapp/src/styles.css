@@ -36,7 +36,7 @@ svg { flex-shrink: 0; }
 .top-nav-link { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; gap: var(--space-4); min-height: var(--size-touch); padding-inline: var(--space-12); border-radius: var(--radius-control); color: var(--color-secondary); font-size: var(--font-sm); white-space: nowrap; transition: color var(--motion-fast) ease, background-color var(--motion-fast) ease; }
 .top-nav-link:hover, .top-nav-link[aria-expanded="true"] { color: var(--color-ink); background: var(--color-surface-hover); }
 .top-nav-link:focus-visible { outline-offset: -2px; }
-.top-nav-link.active, .top-nav-link.is-current { color: var(--color-brand-text); background: var(--color-brand-soft); }
+.top-nav-link.active, .top-nav-link.is-current { color: var(--color-brand-text); background: var(--color-brand-soft); text-decoration: underline; text-underline-offset: .2em; }
 .top-nav-other { position: relative; flex: 0 0 auto; }
 .top-nav-other > button svg { transition: transform var(--motion-base) var(--motion-ease); }
 .top-nav-other > button[aria-expanded="true"] svg { transform: rotate(180deg); }

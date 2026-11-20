@@ -2,7 +2,7 @@ import { Suspense, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Download, BarChart3, List } from 'lucide-react'
 import { useData } from '../context'
-import { api, csvText, download, filterNews, hasFilters } from '../lib'
+import { advancedFilterCount, api, blankFilters, csvText, download, filterNews, hasFilters } from '../lib'
 import NewsResults from '../components/NewsResults'
 import ArchivePages from '../components/ArchivePages'
 import Tabs, { TabPanel } from '../components/Tabs'
@@ -103,7 +103,8 @@ export default function Archive() {
           <ArchivePages key={JSON.stringify([filters, fold, firstPage.version])} first={firstPage} identity={data.archive.page} folded={fold} view={view}
             filters={searchFiltersToURL(new URLSearchParams(), filters).toString()} summary={summary} images={images} refresh={refresh} /> :
           <NewsResults key={JSON.stringify([filters, fold])} news={reading.cards} sources={reading.sources} view={view} batchSize={20} showSummary={summary} showImage={images} /> : <Empty>
-        {hasFilters(filters) && <button type="button" className="btn" onClick={() => setParams(new URLSearchParams())}>清除搜索</button>}
+        {advancedFilterCount(filters) > 0 && <button type="button" className="btn" onClick={() => setFilters({ ...blankFilters, query: filters.query, legacyKeywords: filters.legacyKeywords })}>清除筛选，保留关键词</button>}
+        {hasFilters(filters) && <button type="button" className="btn" onClick={() => setFilters(blankFilters)}>清除搜索</button>}
       </Empty>}
     </TabPanel>
     {data.invalid > 0 && <div className="archive-footnote">{data.invalid} 条无效历史记录已单独保留</div>}

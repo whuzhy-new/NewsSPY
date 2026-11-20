@@ -2,27 +2,27 @@
 :root {
   --color-brand: #e54a42;
   --color-brand-hover: #ce3d36;
-  --color-brand-text: var(--color-brand-hover);
+  --color-brand-text: var(--color-brand-action-hover);
   --color-brand-action: var(--color-brand-hover);
   --color-brand-action-hover: #b92e28;
   --color-brand-soft: #fdf0ef;
   --color-brand-border: #eebcb8;
   --color-selection: #fde0de;
-  --color-focus-ring: #e9aaa6;
+  --color-focus-ring: #b92e28;
   --color-background: #ffffff;
   --color-surface: #f9f9f9;
   --color-surface-hover: #f2f2f2;
   --color-ink: #222;
   --color-secondary: #555;
   --color-muted: #6f6f6f;
-  --color-subtle: #929292;
+  --color-subtle: #767676;
   --color-border: #ececec;
   --color-control-border: #dedede;
   --color-on-dark: #fff;
   --color-inverse-surface: #292b2f;
   --color-inverse-hover: #404247;
   --color-inverse-muted: #b8c6bf;
-  --color-success: #3d8266;
+  --color-success: #357a5f;
   --color-success-soft: #eef8f2;
   --color-success-border: #d7ede0;
   --color-error: #b24d45;
@@ -53,8 +53,8 @@
   --color-scrim-dialog: rgb(0 0 0 / 33%);
 
   --color-chart-comparison: #a8b1b5;
-  --color-chart-up: #d66a60;
-  --color-chart-down: #66878e;
+  --color-chart-up: #b3473d;
+  --color-chart-down: #5a757c;
   --color-chart-spark: #d79b95;
   --color-chart-bar: #eab4ae;
   --color-chart-heatmap-text: #79413d;

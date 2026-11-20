@@ -51,10 +51,10 @@ export default function NavigationSearch() {
       setQuery('')
     }}>
     <div className="navigation-search-entry">
-      <input type="search" aria-label="搜索全部新闻" placeholder="搜索新闻"
+      <input type="search" aria-label="搜索全部新闻" aria-describedby={!query && next && (focused || hovered) ? 'navigation-search-recommendation' : undefined} placeholder="搜索新闻"
         value={query} onChange={event => setQuery(event.target.value)} />
     </div>
-    {!query && next && (focused || hovered) && <div className="navigation-search-suggestions"><EventLink key={next.eventId} className="navigation-search-hint" to={`/events/${encodeURIComponent(next.eventId)}`} aria-label={`推荐事件：${label}`}>{label}</EventLink></div>}
+    {!query && next && (focused || hovered) && <div className="navigation-search-suggestions" id="navigation-search-recommendation"><EventLink key={next.eventId} className="navigation-search-hint" to={`/events/${encodeURIComponent(next.eventId)}`} aria-label={`推荐事件：${label}`}>{label}</EventLink></div>}
     {query && <button type="button" className="icon-button keyword-clear" aria-label="清除搜索内容"
       onClick={event => { setQuery(''); event.currentTarget.form?.querySelector('input')?.focus() }}><X size={15} /></button>}
     <button type="submit" className="keyword-submit" aria-label="提交全站搜索" title="搜索新闻">
