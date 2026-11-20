@@ -47,7 +47,7 @@ declare global {
 export type CrawlerPhase = 'collecting' | 'translating' | 'classifying' | 'events' | 'merging' | 'ranking' | 'saving'
 export interface CrawlerProgress { done: number; total: number; failed: number; skipped: number; source?: string }
 export interface CrawlerState {
-  running: boolean; action: 'collect' | 'classify' | null; phase: CrawlerPhase | 'idle'; startedAt: string | null;
+  running: boolean; stopping?: boolean; stopped?: boolean; action: 'collect' | 'classify' | null; phase: CrawlerPhase | 'idle'; startedAt: string | null;
   finishedAt: string | null; exitCode: number | null; eventCount: number | null; issue: string | null;
   stages: Partial<Record<CrawlerPhase, CrawlerProgress>>; lines: string[]
 }

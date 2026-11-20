@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { NavLink, Outlet, useLocation, useNavigationType } from 'react-router-dom'
 import { Globe2, Landmark, Building2, ChartNoAxesCombined, Sparkles, RefreshCw, CircleUserRound } from 'lucide-react'
 import { useData } from '../context'
@@ -20,12 +20,13 @@ export default function Layout({ children }: { children?: ReactNode }) {
   const { pathname, search: searchParams, key } = useLocation()
   const navigationType = useNavigationType()
   const scrollIdentity = useRef('')
+  const [refreshNotice, setRefreshNotice] = useState('')
   const active = destinations.find(item => isCurrentDestination(item, pathname))
   const newsDetail = pathname.startsWith('/news/')
   const eventHistory = active?.path === '/events' && !/^\/events\/[^/]/.test(pathname)
     && new URLSearchParams(searchParams).get('view') === 'history'
   const currentLabel = eventHistory ? '历史事件' : active?.label ?? (pathname === '/account' ? '我的账号' : newsDetail ? '新闻详情' : 'NewsSPY')
-  const hasPageHeading = newsDetail || /^\/events\/[^/]/.test(pathname) || (active?.path === '/admin' && user?.role === 'admin')
+  const hasPageHeading = newsDetail || eventHistory || /^\/events\/[^/]/.test(pathname) || (active?.path === '/admin' && user?.role === 'admin')
   const scrollParams = new URLSearchParams(searchParams)
   if (active?.category) scrollParams.delete('topic')
   const scrollQuery = scrollParams.toString()
@@ -43,6 +44,7 @@ export default function Layout({ children }: { children?: ReactNode }) {
   useEffect(() => {
     document.title = `${currentLabel} · NewsSPY`
   }, [currentLabel])
+  useEffect(() => { setRefreshNotice('') }, [pathname, searchParams])
   useEffect(() => {
     const root = document.documentElement
     if (!session || loading || root.hasAttribute('data-use-webfont')) return
@@ -61,12 +63,16 @@ export default function Layout({ children }: { children?: ReactNode }) {
         <NavigationSearch />
         <div className="topbar-actions">
           <button className="icon-button" title={data?.latest ? `刷新新闻数据 · ${formatDate(data.latest)}` : '刷新新闻数据'}
-            aria-label="刷新新闻数据" disabled={loading} onClick={() => void refresh()}><RefreshCw size={17} className={loading ? 'spin' : ''} /></button>
+            aria-label="刷新新闻数据" disabled={loading} onClick={() => {
+              setRefreshNotice('正在刷新')
+              void refresh().then(ok => setRefreshNotice(ok ? '已刷新' : '刷新失败，保留现有内容，请重试。'))
+            }}><RefreshCw size={17} className={loading ? 'spin' : ''} /></button>
           <NavLink to="/account" className="icon-button" title="我的账号" aria-label="我的账号"><CircleUserRound size={18} /></NavLink>
         </div>
       </div>
     </header>
-    <main id="main-content">
+    <main id="main-content" tabIndex={-1}>
+      {refreshNotice && <p role="status" className="refresh-notice">{refreshNotice}</p>}
       {!hasPageHeading && <h1 className="visually-hidden">{currentLabel}</h1>}
       {children ?? <PullToRefresh routeKey={`${pathname}${searchParams}`}>
         <div key={pathname} className="route-content"><Outlet /></div>

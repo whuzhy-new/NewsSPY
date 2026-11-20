@@ -5,7 +5,7 @@ description: Inspect, publish, verify, and roll back NewsSPY on Tencent Cloud Li
 
 Locate the NewsSPY checkout and read `webapp/docs/STATE.md` and `webapp/docs/OPERATIONS.md`. Treat the online snapshot, local build, and rollback backup as separate artifacts. Match the active authorization to the operation. A read-only investigation does not authorize changing DNS, starting collectors, calling models, or replacing production data.
 
-Use an existing Tencent CLI profile from the local credential store. Confirm the destination instance and region against the console/project state. Run the helper from the repository root. `--cli` may point to a local tccli executable.
+Use an existing Tencent CLI profile from the local credential store. Confirm the destination instance and region against the console/project state. Run the helper from the repository root. If `tccli` is not on PATH, check the existing protected `webapp/.runtime/tccli-venv/bin/tccli` before installing another copy, and pass it with `--cli`.
 
 The default TAT user may not be able to enter `/opt/newsspy/webapp`. For commands that inspect protected application files, run the complete remote block, including `cd`, under `sudo -n`; elevating only a later command is too late. Start with a read-only health probe and check its exit status before continuing.
 

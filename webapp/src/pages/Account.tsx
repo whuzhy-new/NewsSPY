@@ -35,6 +35,7 @@ export default function Account() {
     </div>
     <section className="account-panel">
       <h2>修改密码</h2>
+      <p className="muted">修改后所有会话将退出，请使用新密码重新登录。</p>
       <form className="account-form" onSubmit={submitPassword}>
         <label>当前密码<input name="current" type="password" autoComplete="current-password" maxLength={1024} required /></label>
         <label>新密码<input name="password" type="password" autoComplete="new-password" placeholder="至少 15 个字符" minLength={15} maxLength={1024} required /></label>

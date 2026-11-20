@@ -632,6 +632,15 @@ test('the event library only groups unbound news and preserves existing event li
   assert.equal((await readPaged('/events/history?category=finance')).eventPage.total, 0)
   const wrongVersion = new URLSearchParams({ history: '1', category: 'finance', offset: '0', version: list.eventPage.version })
   assert.equal((await request('/api/reading/events?' + wrongVersion)).status, 409)
+  const filteredHistory = await readPaged('/events/history?q=金融&from=2026-11-01')
+  const historyParams = new URLSearchParams({ history: '1', offset: '0', version: filteredHistory.eventPage.version,
+    filters: new URLSearchParams({ q: '金融', from: '2026-11-01' }).toString() })
+  assert.equal((await request('/api/reading/events?' + historyParams, {}, '')).status, 401)
+  assert.equal((await request('/api/reading/events?' + historyParams)).status, 200)
+  historyParams.set('filters', 'q=其他')
+  assert.equal((await request('/api/reading/events?' + historyParams)).status, 409)
+  historyParams.set('filters', 'from=2026-02-30')
+  assert.equal((await request('/api/reading/events?' + historyParams)).status, 400)
   const preview = await (await request('/api/reading?scope=%2Fevents%3Fcategory%3Dfinance&reading=paged&cards=preview')).json()
   assert.equal(preview.eventPage.projected, true)
   assert.deepEqual(preview.news, [])
@@ -845,4 +854,43 @@ test('the crawler updates the event library after classification, including part
   assert.equal(calls, 3)
   assert.ok(state.lines.some(line => line.includes('没有待审新闻')))
   assert.equal(mergeCalls, 2)
+})
+
+test('crawler stop is admin-only, idempotent, and reports retained partial results', async () => {
+  const fakePython = path.join(root, 'fake-crawler')
+  await fs.writeFile(fakePython, '#!/bin/sh\nexec /bin/sleep 60\n', { mode: 0o700 })
+  const priorPython = process.env.CRAWLER_PYTHON
+  process.env.CRAWLER_PYTHON = fakePython
+  const users = openAccounts(root)
+  try { await users.create('stop-reader', testPassword, 'reader') } finally { users.close() }
+  const readerLogin = await login('stop-reader')
+  const readerCookie = readerLogin.headers.get('set-cookie').split(';')[0]
+  const postStop = cookie => request('/api/crawler/stop', { method: 'POST' }, cookie)
+  try {
+    assert.equal((await postStop('')).status, 401)
+    assert.equal((await postStop(readerCookie)).status, 403)
+    const start = await request('/api/crawler/run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+    assert.equal(start.status, 202)
+    const stop = await postStop(adminCookie)
+    assert.equal(stop.status, 202)
+    assert.equal((await stop.json()).stopping, true)
+    const repeated = await postStop(adminCookie)
+    assert.ok([200, 202].includes(repeated.status))
+    let status
+    for (let attempt = 0; attempt < 100; attempt++) {
+      status = await (await request('/api/crawler/status')).json()
+      if (!status.running) break
+      await new Promise(resolve => setTimeout(resolve, 20))
+    }
+    assert.equal(status.running, false)
+    assert.equal(status.stopping, false)
+    assert.equal(status.stopped, true)
+    assert.ok(status.finishedAt)
+    assert.match(status.issue, /已写入的数据保留/)
+    const idle = await postStop(adminCookie)
+    assert.deepEqual(await idle.json(), { stopping: false, running: false })
+  } finally {
+    if (priorPython === undefined) delete process.env.CRAWLER_PYTHON
+    else process.env.CRAWLER_PYTHON = priorPython
+  }
 })

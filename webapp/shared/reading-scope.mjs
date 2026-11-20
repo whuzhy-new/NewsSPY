@@ -7,7 +7,12 @@ export function readingScope(pathname, search) {
   if (pathname === '/events') {
     const base = params.get('view') === 'history' ? '/events/history' : pathname
     const category = params.get('category')
-    return category && Object.hasOwn(categories, category) ? `${base}?category=${category}` : base
+    const filters = new URLSearchParams()
+    if (category && Object.hasOwn(categories, category)) filters.set('category', category)
+    if (base === '/events/history') for (const key of ['q', 'from', 'to']) {
+      if (params.get(key)) filters.set(key, params.get(key))
+    }
+    return filters.size ? `${base}?${filters}` : base
   }
   if (Object.hasOwn(categories, pathname.slice(1))) {
     const filters = searchFiltersToURL(new URLSearchParams(), searchFiltersFromURL(params, false))

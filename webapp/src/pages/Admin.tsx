@@ -4,6 +4,7 @@ import { Presence, usePresenceState } from '../components/Motion'
 import Tabs, { TabPanel } from '../components/Tabs'
 import { Save, Plus, RotateCcw, Pencil, Trash2, Search, Database, History, Check, Play, RefreshCw, Terminal, Info, LoaderCircle } from 'lucide-react'
 import { useData } from '../context'
+import { useAuth } from '../auth'
 import { api, categoryLabels } from '../lib'
 import type { Resource } from '../types'
 import CrawlerProgress from '../components/CrawlerProgress'
@@ -11,6 +12,8 @@ import CrawlerSchedule from '../components/CrawlerSchedule'
 import Modal from '../components/Modal'
 import { Empty, ErrorMessage, Loading, PageHeading, Pagination } from '../components/Shared'
 const labels: Record<string, string> = { uid: '统一 ID', categories: '栏目', newsID: '来源 ID', title: '原标题', translated_title: '中文标题', media: '媒体来源', publish_time: '发布时间', body: '原文摘要', translated_body: '中文摘要', news_img: '新闻图片', url: '原文链接', Traditional: '原词', Simplified: '替换为', Source: '媒体名称', LogoURL: 'Logo 地址', item: '资源名称', code: 'SVG 代码', type: '栏目', prompt: '提示词', result: '输出文件名' }
+type AdminDraft = { userId: number; key: string; resource: Resource; rows: Record<string, string>[]; editor: { index: number; row: Record<string, string>; original: Record<string, string> } | null }
+let expiredDraft: AdminDraft | null = null
 interface CrawlerEnvironment { ready: boolean; missing: string[]; translationConfigured: boolean; translationProvider: string; translationModel: string | null }
 function Dialog({ title, children, onClose, actions }: { title: string; children: ReactNode; onClose: () => void; actions: ReactNode }) {
   const open = usePresenceState()
@@ -18,6 +21,7 @@ function Dialog({ title, children, onClose, actions }: { title: string; children
 }
 export default function Admin() {
   const { data, refresh, crawler, checkCrawler } = useData()
+  const userId = useAuth().session?.user?.id
   const [tab, setTab] = useState('data'), [key, setKey] = useState('pool'), [options, setOptions] = useState<{ key: string; label: string }[]>([])
   const [resource, setResource] = useState<Resource | null>(null), [rows, setRows] = useState<Record<string, string>[]>([])
   const [dirty, setDirty] = useState(false), [query, setQuery] = useState(''), [page, setPage] = useState(1)
@@ -27,13 +31,31 @@ export default function Admin() {
   const [confirm, setConfirm] = useState<{ title: string; description: string; action: () => void } | null>(null)
   const [backups, setBackups] = useState<string[]>([]), [backup, setBackup] = useState('')
   const [environment, setEnvironment] = useState<CrawlerEnvironment | null>(null)
+  const [environmentError, setEnvironmentError] = useState('')
+  const [environmentChecking, setEnvironmentChecking] = useState(false)
+  const [draftAvailable, setDraftAvailable] = useState(() => Boolean(expiredDraft && expiredDraft.userId === userId))
   const [updatingTopics, setUpdatingTopics] = useState(false)
+  const [stoppingCrawler, setStoppingCrawler] = useState(false)
   const loadRequest = useRef<AbortController | null>(null)
+  const restoringDraft = useRef<AdminDraft | null>(null)
   const editorDirty = Boolean(editor && JSON.stringify(editor.row) !== JSON.stringify(editor.original))
   const hasUnsaved = dirty || editorDirty || scheduleDirty
   const writing = saving || scheduleSaving
   const blocker = useBlocker(hasUnsaved || writing)
-  useEffect(() => { api<{ key: string; label: string }[]>('/api/admin/resources').then(setOptions).catch(error => setError(error.message)); api<CrawlerEnvironment>('/api/crawler/check').then(setEnvironment).catch(() => {}) }, [])
+  async function checkEnvironment() {
+    setEnvironmentChecking(true); setEnvironmentError('')
+    try { setEnvironment(await api<CrawlerEnvironment>('/api/crawler/check')) }
+    catch (error) { setEnvironmentError((error as Error).message) }
+    finally { setEnvironmentChecking(false) }
+  }
+  useEffect(() => { api<{ key: string; label: string }[]>('/api/admin/resources').then(setOptions).catch(error => setError(error.message)); void checkEnvironment() }, [])
+  useEffect(() => {
+    const preserve = () => {
+      if (userId != null && resource && (dirty || editorDirty)) expiredDraft = { userId, key, resource, rows, editor }
+    }
+    window.addEventListener('newsspy:session-expired', preserve)
+    return () => window.removeEventListener('newsspy:session-expired', preserve)
+  }, [userId, resource, dirty, editorDirty, key, rows, editor])
   async function load(target: string) {
     loadRequest.current?.abort()
     const controller = new AbortController()
@@ -43,7 +65,14 @@ export default function Admin() {
     try { const [result, history] = await Promise.all([api<Resource>(`/api/admin/${target}`, { signal: controller.signal }), api<string[]>(`/api/admin/${target}/backups`, { signal: controller.signal })]); setResource(result); setRows(result.rows); setBackups(history); setBackup(history[0] || ''); setDirty(false) }
     catch (error) { if (!controller.signal.aborted) setError((error as Error).message) } finally { if (!controller.signal.aborted) setLoading(false) }
   }
-  useEffect(() => { void load(key) }, [key])
+  useEffect(() => {
+    const draft = restoringDraft.current
+    if (draft && draft.key === key) {
+      restoringDraft.current = null; loadRequest.current?.abort(); setResource(draft.resource); setRows(draft.rows); setEditor(draft.editor); setDirty(true); setLoading(false)
+      return
+    }
+    void load(key)
+  }, [key])
   useEffect(() => { setPage(1) }, [query])
   useEffect(() => {
     if (!hasUnsaved && !writing) return
@@ -64,7 +93,7 @@ export default function Admin() {
     setSaving(true); setError(''); setNotice('')
     try {
       const result = await api<Resource>(`/api/admin/${key}`, { method: 'PUT', body: JSON.stringify({ rows, version: resource.version }) })
-      setResource(result); setRows(result.rows); setDirty(false)
+      setResource(result); setRows(result.rows); setDirty(false); expiredDraft = null; setDraftAvailable(false)
       await afterWrite('已保存，原数据已自动备份。', key)
     } catch (error) { setError((error as Error).message) } finally { setSaving(false) }
   }
@@ -81,6 +110,12 @@ export default function Admin() {
     setError('')
     try { await api('/api/crawler/run', { method: 'POST', body: JSON.stringify({ action }) }); await checkCrawler() }
     catch (error) { setError((error as Error).message) }
+  }
+  async function stopCrawler() {
+    setStoppingCrawler(true); setError('')
+    try { await api('/api/crawler/stop', { method: 'POST', body: '{}' }); await checkCrawler() }
+    catch (error) { setError((error as Error).message) }
+    finally { setStoppingCrawler(false) }
   }
   async function updateTopics() {
     setUpdatingTopics(true)
@@ -108,6 +143,13 @@ export default function Admin() {
         { id: 'operations', label: '采集与服务', Icon: History },
       ]} />
     </div>
+    {draftAvailable && <div role="status" className="success-message">登录失效前有未保存的数据表草稿。<button className="text-button" onClick={() => {
+      const draft = expiredDraft
+      if (!draft || draft.userId !== userId) return
+      loadRequest.current?.abort(); if (draft.key !== key) { restoringDraft.current = draft; setKey(draft.key) } else { setResource(draft.resource); setRows(draft.rows); setEditor(draft.editor); setDirty(true); setLoading(false) }
+      setDraftAvailable(false); expiredDraft = null
+      setNotice('已恢复草稿。保存时会检查原始数据版本；如数据已变化，请先核对。')
+    }}>恢复草稿</button><button className="text-button" onClick={() => { expiredDraft = null; setDraftAvailable(false) }}>放弃</button></div>}
     {error && <ErrorMessage>{error}</ErrorMessage>}{notice && <div role="status" className="success-message"><Check size={16} />{notice}</div>}
     {tab === 'data' ? <TabPanel className="admin-layout" id="admin-tab-panel" value={tab}><aside className="resource-nav"><span>新闻数据</span>{options.map((option, index) => <div key={option.key}>{index === 1 && <span>显示与处理资源</span>}<button disabled={saving} className={key === option.key ? 'active' : ''} onClick={() => switchResource(option.key)}>{option.label}{key === option.key && <span />}</button></div>)}</aside><div className="resource-workspace">
       <div className="resource-toolbar"><div><h2>{resource?.label || '数据表'}</h2><span>{rows.length.toLocaleString()} 条记录{dirty && <b> · 有未保存修改</b>}</span></div><div><button className="btn btn-outline" disabled={!resource || loading || saving} onClick={() => { const row = Object.fromEntries(resource!.columns.map(column => [column, ''])); setEditor({ index: -1, row, original: { ...row } }) }}><Plus size={15} />新增</button><button className="btn btn-primary" disabled={!dirty || saving || loading} onClick={() => void save()}>{saving ? <LoaderCircle size={15} className="spin" /> : <Save size={15} />}保存更改</button></div></div>
@@ -123,6 +165,10 @@ export default function Admin() {
             {data && <p className="muted">{data.pool.total.toLocaleString()} 条新闻{data.pool.pending > 0 && ` · ${data.pool.pending} 条待分类`}</p>}
           </div>
           <div className="crawler-actions">
+            {crawler?.running && <button className="btn btn-outline" disabled={stoppingCrawler || crawler.stopping || crawler.phase === 'saving'}
+              onClick={() => setConfirm({ title: '停止采集任务', description: '将停止当前任务。已写入的新闻、分类和事件会保留，尚未完成的工作不会继续；不能自动撤销已保存内容。', action: () => void stopCrawler() })}>
+              {crawler.stopping || stoppingCrawler ? '正在停止…' : '停止任务'}
+            </button>}
             {Boolean(data?.pool.pending) && <button className="btn btn-outline" disabled={!environment?.ready || crawler?.running}
               onClick={() => void runCrawler('classify')}><RefreshCw size={15} aria-hidden="true" />重试分类</button>}
             <button className="btn btn-primary" disabled={!environment?.ready || crawler?.running}
@@ -132,7 +178,8 @@ export default function Admin() {
             </button>
           </div>
         </header>
-        {!environment && <p className="muted">正在检查采集环境…</p>}
+        {environmentChecking && <p className="muted" role="status">正在检查采集环境…</p>}
+        {environmentError && <><ErrorMessage>采集环境检查失败：{environmentError}</ErrorMessage><button className="text-button" onClick={() => void checkEnvironment()}>重新检查</button></>}
         {environment && !environment.ready && <p className="configuration-note">
           缺少依赖：{environment.missing.join('、')}。在 webapp 目录运行 <code>npm run setup:crawler</code> 后重启服务。
         </p>}

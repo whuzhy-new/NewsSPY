@@ -22,7 +22,7 @@ import './section-feed.css'
 const pilots = new Set<Category>(['taiwan', 'ai'])
 
 export default function Feed({ category }: { category: Category }) {
-  const { data, eventConnections, focusEvents, refresh, loading, error } = useData()
+  const { data, eventConnections, focusEvents, refresh, loading, error, stale } = useData()
   const [params, setParams] = useSearchParams()
   const tab = params.get('tab')
   const fullLatest = tab === 'latest'
@@ -102,8 +102,8 @@ export default function Feed({ category }: { category: Category }) {
     })
   }
   if (!data || !events) return null
-  const pending = error ? <><ErrorMessage>{error}</ErrorMessage><button type="button" className="btn" onClick={() => void refresh()}>重试</button></> :
-    loading ? <Loading label="正在读取栏目" /> : null
+  const pending = stale && error ? <><ErrorMessage>{error}</ErrorMessage><button type="button" className="btn" onClick={() => void refresh()}>重试</button></> :
+    stale && loading ? <Loading label="正在读取栏目" /> : null
   const showSpotlight = !pending && !fullLatest && !sectionId && !hasFilters(filters) && visibleEvents.length > 0
   const topicPending = Boolean(!remotePage && sectionId && !section && !topicError && topicResponse?.requested !== sectionId)
 
@@ -165,6 +165,7 @@ export default function Feed({ category }: { category: Category }) {
       focusHref={viewHref('ai')} latestHref={viewHref('latest')} search={searchControls} /> : stream} /> : stream
 
   return <div ref={page} className="section-feed page-enter">
+    {!stale && error && <><ErrorMessage>刷新失败，仍显示之前的内容。{error}</ErrorMessage><button type="button" className="btn" onClick={() => void refresh()}>重试</button></>}
     {hasTabs && <header className="content-toolbar section-tab-heading">
       <Tabs label="栏目内容" value={sectionId} options={topics} panelId="section-reading-panel" onChange={chooseSection} />
       {sectionId ? streamTools : showSpotlight && focusLinks}

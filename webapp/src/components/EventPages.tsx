@@ -8,8 +8,8 @@ import EventList from './EventList'
 const loadedPages = new WeakMap<EventPageInfo, EventPage>()
 const changed = '事件列表已更新，请刷新结果后继续。'
 
-export default function EventPages({ initial, identity, category, history, refresh }: {
-  initial: EventPage; identity: EventPageInfo; category?: Category; history: boolean; refresh: () => Promise<boolean>
+export default function EventPages({ initial, identity, category, history, filters, refresh }: {
+  initial: EventPage; identity: EventPageInfo; category?: Category; history: boolean; filters: string; refresh: () => Promise<boolean>
 }) {
   const [page, setPage] = useState(() => loadedPages.get(identity) ?? initial)
   const [error, setError] = useState('')
@@ -29,6 +29,7 @@ export default function EventPages({ initial, identity, category, history, refre
     setError('')
     const params = new URLSearchParams({ history: history ? '1' : '0', offset: String(page.nextOffset), version: page.version })
     if (category) params.set('category', category)
+    if (filters) params.set('filters', filters)
     if (page.projected) params.set('cards', 'preview')
     api<EventPage>(`/api/reading/events?${params}`, { signal: controller.signal }).then(result => {
       if (controller.signal.aborted) return
@@ -43,7 +44,7 @@ export default function EventPages({ initial, identity, category, history, refre
     }).finally(() => {
       if (request.current === controller) { request.current = null; setLoading(false) }
     })
-  }, [category, error, history, identity, page, refresh])
+  }, [category, error, filters, history, identity, page, refresh])
 
   const sourceIndex = useMemo(() => {
     const byId = new Map(page.news.map(report => [report.uid, report]))
@@ -51,6 +52,6 @@ export default function EventPages({ initial, identity, category, history, refre
   }, [page])
 
   return <EventList events={page.events} news={page.news} sourceIndex={sourceIndex}
-    emptyTitle={history ? '暂无历史事件' : '暂无焦点事件'}
+    emptyTitle={history ? filters ? '没有匹配的历史事件' : '暂无历史事件' : '暂无焦点事件'}
     remote={{ total: page.total, loading, error, load: advance }} />
 }

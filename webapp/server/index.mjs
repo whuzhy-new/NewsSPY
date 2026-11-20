@@ -93,13 +93,13 @@ app.get('/api/reading/sections/:category', async (req, res) => {
   res.json(await getSectionPage(category, filters, Number(offset), version))
 })
 app.get('/api/reading/events', async (req, res) => {
-  const { history, category, offset, version } = req.query
+  const { history, category, offset, version, filters = '' } = req.query
   if (!['0', '1'].includes(history) || (category !== undefined && (typeof category !== 'string' || !Object.hasOwn(CATEGORIES, category))) ||
       typeof offset !== 'string' || !/^\d+$/.test(offset) || !Number.isSafeInteger(Number(offset)) ||
-      typeof version !== 'string' || !/^[a-f0-9]{64}$/.test(version)) {
+      typeof version !== 'string' || !/^[a-f0-9]{64}$/.test(version) || typeof filters !== 'string' || filters.length > 1024) {
     return res.status(400).json({ error: '无效的事件分页参数。' })
   }
-  res.json(await getEventPage(history === '1', category ?? null, Number(offset), version, req.query.cards === 'preview'))
+  res.json(await getEventPage(history === '1', category ?? null, Number(offset), version, req.query.cards === 'preview', filters))
 })
 app.get('/api/reading/events/:id/reports', async (req, res) => {
   const { id } = req.params
@@ -263,7 +263,7 @@ app.post('/api/events/generate', async (req, res) => {
 })
 
 const crawler = {
-  running: false, action: null, phase: 'idle', startedAt: null, finishedAt: null,
+  running: false, stopping: false, stopped: false, action: null, phase: 'idle', startedAt: null, finishedAt: null,
   exitCode: null, eventCount: null, issue: null, stages: {}, lines: [],
 }
 let crawlerTask
@@ -379,20 +379,24 @@ async function collectAndUpdateEvents(action, signal) {
 
 function startCrawler(action, trigger) {
   Object.assign(crawler, {
-    running: true, action, trigger, phase: action === 'classify' ? 'classifying' : 'collecting',
+    running: true, stopping: false, stopped: false, action, trigger, phase: action === 'classify' ? 'classifying' : 'collecting',
     startedAt: new Date().toISOString(), finishedAt: null, exitCode: null, eventCount: null, issue: null, stages: {}, lines: [],
   })
   const controller = new AbortController()
   crawlerController = controller
   crawlerTask = collectAndUpdateEvents(action, controller.signal)
-    .then(code => { crawler.exitCode = code })
+    .then(code => {
+      crawler.exitCode = code
+      if (controller.signal.aborted) { crawler.stopped = true; crawler.issue = '停止请求已处理，已写入的数据保留。' }
+    })
     .catch(error => {
       crawler.exitCode = 1
-      crawler.issue = error.message
-      appendCrawlerLine(error.message)
+      crawler.stopped = controller.signal.aborted
+      crawler.issue = crawler.stopped ? '任务已停止，已写入的数据保留。' : error.message
+      appendCrawlerLine(crawler.issue)
     })
     .finally(() => {
-      Object.assign(crawler, { running: false, finishedAt: new Date().toISOString() })
+      Object.assign(crawler, { running: false, stopping: false, finishedAt: new Date().toISOString() })
       crawlerController = undefined
     })
 }
@@ -404,6 +408,15 @@ app.post('/api/crawler/run', (req, res) => {
   if (req.body?.category && req.body.category !== 'all') return res.status(400).json({ error: '采集已统一到新闻池，请移除栏目参数' })
   startCrawler(action, 'manual')
   res.status(202).json({ started: true })
+})
+app.post('/api/crawler/stop', (_req, res) => {
+  if (!crawler.running || !crawlerController) return res.json({ stopping: false, running: false })
+  if (crawler.stopping) return res.status(202).json({ stopping: true, running: true })
+  if (crawler.phase === 'saving') return res.status(409).json({ error: '正在保存事件，请等待本次保存完成。' })
+  crawler.stopping = true
+  appendCrawlerLine('正在停止任务；已写入的数据保留。')
+  crawlerController.abort()
+  res.status(202).json({ stopping: true, running: true })
 })
 app.use('/api', (_req, res) => res.status(404).json({ error: '接口不存在' }))
 if (process.env.NODE_ENV === 'production') {

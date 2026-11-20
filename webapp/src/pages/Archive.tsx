@@ -1,4 +1,4 @@
-import { Suspense, useMemo, useState } from 'react'
+import { Suspense, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Download, BarChart3, List } from 'lucide-react'
 import { useData } from '../context'
@@ -17,7 +17,7 @@ import { foldReprints } from '../reprints'
 import { blankDateRange, searchFiltersFromURL, searchFiltersToURL } from '../search'
 import { unpackAnalysis } from '../../shared/analysis-wire.mjs'
 export default function Archive() {
-  const { data, loading, error, refresh } = useData(), [params, setParams] = useSearchParams()
+  const { data, loading, error, refresh, stale } = useData(), [params, setParams] = useSearchParams()
   const filters = useMemo(() => searchFiltersFromURL(params), [params])
   const tab = params.get('view') === 'analysis' ? 'analysis' : 'news'
   function setFilters(value: Filters) {
@@ -35,6 +35,9 @@ export default function Archive() {
   const { view, setView, fold, setFold, summary, setSummary, images, setImages } = useReadingSettings(false)
   const [exporting, setExporting] = useState(false)
   const [exportError, setExportError] = useState(false)
+  const [exportDone, setExportDone] = useState(false)
+  const filterKey = searchFiltersToURL(new URLSearchParams(), filters).toString()
+  useEffect(() => { setExportDone(false); setExportError(false) }, [filterKey])
   const filtered = useMemo(() => data?.archive?.cardIds ? data.news : filterNews(data?.news || [], filters), [data, filters])
   const firstPage = useMemo(() => data?.archive?.page ? {
     ...data.archive.page, news: data.news, cardIds: data.archive.cardIds ?? [], sourceIds: data.archive.sourceIds ?? {},
@@ -52,13 +55,15 @@ export default function Archive() {
     ? { ...filters, query: '', legacyKeywords: undefined } : filters), [data, filters])
   const initial = data?.initialAnalysis
   const initialAnalysis = useMemo(() => initial && unpackAnalysis(initial), [initial])
-  const loadExport = async (selection = filters) => data?.archive
-    ? api<News[]>(`/api/archive/export?${new URLSearchParams({ filters: searchFiltersToURL(new URLSearchParams(), selection).toString() })}`)
+  const loadExport = async (selection = filters, signal?: AbortSignal) => data?.archive
+    ? api<News[]>(`/api/archive/export?${new URLSearchParams({ filters: searchFiltersToURL(new URLSearchParams(), selection).toString() })}`, { signal })
     : filterNews(data?.news ?? [], selection)
   async function exportResults() {
     setExporting(true)
     setExportError(false)
-    try { download(csvText(await loadExport()), `NewsSPY-新闻-${new Date().toISOString().slice(0,10)}.csv`) }
+    setExportDone(false)
+    const date = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
+    try { download(csvText(await loadExport()), `NewsSPY-新闻-${date}.csv`); setExportDone(true) }
     catch { setExportError(true) }
     finally { setExporting(false) }
   }
@@ -71,25 +76,29 @@ export default function Archive() {
     </div>
     <div className="content-toolbar">
       <Tabs label="仓库视图" value={tab} panelId="archive-tab-panel" onChange={setTab} options={[
-        { id: 'news', label: '新闻', Icon: List, count: loading || error ? undefined : total.toLocaleString() },
+        { id: 'news', label: '新闻', Icon: List, count: tab === 'analysis' || loading || error || stale ? undefined : total.toLocaleString() },
         { id: 'analysis', label: '分析', Icon: BarChart3 },
       ]} />
       <div className="toolbar-actions">
         <button className="toolbar-button" onClick={() => void exportResults()}
-          disabled={(!data.archive?.analytics && !(firstPage?.originalTotal ?? filtered.length)) || exporting || loading || Boolean(error)}><Download size={15} aria-hidden="true" />{exporting ? '正在导出' : '导出'}</button>
+          disabled={(!data.archive?.analytics && !(firstPage?.originalTotal ?? filtered.length)) || exporting || loading || Boolean(error) || stale}><Download size={15} aria-hidden="true" />{exporting ? '正在导出' : tab === 'analysis' ? '导出筛选新闻' : '导出新闻'}</button>
         {tab === 'news' && <DisplayOptions view={view} onViewChange={next => { setView(next); if (next === 'masonry') setImages(true) }}
           summary={summary} onSummaryChange={setSummary} images={images} onImagesChange={setImages} fold={fold} onFoldChange={setFold} />}
       </div>
     </div>
+    {tab === 'news' && !stale && fold && firstPage && firstPage.total !== firstPage.originalTotal && <p className="muted">展示 {firstPage.total.toLocaleString()} 条 · 导出 {firstPage.originalTotal.toLocaleString()} 篇原始报道（含转载）</p>}
+    {tab === 'analysis' && <p className="muted">导出筛选新闻使用当前筛选；分析导出使用所选分析时段。</p>}
     {exportError && <p className="muted" role="alert">导出失败，请重试。</p>}
+    {exportDone && <p className="muted" role="status">新闻已导出。</p>}
     <TabPanel id="archive-tab-panel" value={tab}>
-      {error ? <><ErrorMessage>{error}</ErrorMessage><button className="btn" onClick={() => void refresh()}>重试</button></>
-        : loading ? <Loading label="正在读取搜索结果" />
+      {error && <><ErrorMessage>{error}{stale ? tab === 'news' && firstPage ? ' 当前显示的是上一次搜索结果。' : '' : ' 已保留上次加载的内容。'}</ErrorMessage><button className="btn" disabled={loading} onClick={() => void refresh()}>{loading ? '正在重试' : '重试'}</button></>}
+      {loading && <Loading label={stale && tab === 'news' && firstPage ? '正在读取新搜索，以下为上一次结果' : '正在更新搜索结果'} />}
+      {stale ? tab === 'news' && firstPage && <NewsResults news={reading.cards} sources={reading.sources} view={view} batchSize={20} showSummary={summary} showImage={images} />
         : tab === 'analysis' ? <Suspense fallback={<Loading label="正在读取分析样本" />}>
         <routePages.analysisPanel.View news={scope.population} range={scope.range}
         initialAnalysis={initialAnalysis} initialAnalysisExpiresAt={data.initialAnalysisExpiresAt}
         selection={data.archive?.analytics ? searchFiltersToURL(new URLSearchParams(), filters).toString() : undefined}
-        loadFullNews={data.archive?.analytics ? undefined : () => loadExport({ ...filters, ...blankDateRange })}
+        loadFullNews={data.archive?.analytics ? undefined : (signal) => loadExport({ ...filters, ...blankDateRange }, signal)}
         onClearRange={() => setFilters({ ...filters, ...blankDateRange })} /></Suspense> : total ? firstPage && data.archive?.page ?
           <ArchivePages key={JSON.stringify([filters, fold, firstPage.version])} first={firstPage} identity={data.archive.page} folded={fold} view={view}
             filters={searchFiltersToURL(new URLSearchParams(), filters).toString()} summary={summary} images={images} refresh={refresh} /> :

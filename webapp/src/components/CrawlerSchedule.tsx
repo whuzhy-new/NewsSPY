@@ -1,14 +1,19 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Clock3 } from 'lucide-react'
 import { api } from '../lib'
+import { useAuth } from '../auth'
 import { ErrorMessage } from './Shared'
 
 type DailyWindow = { start: string; end: string; intervalMinutes: number; offHoursIntervalMinutes: number }
 type Schedule = { enabled: boolean; intervalMinutes: number; dailyWindow?: DailyWindow | null; nextRunAt: string | null; lastRunAt: string | null; proxyConfigured: boolean }
+type ScheduleDraft = { userId: number; enabled: boolean; minutes: string; mode: string; start: string; end: string; dayMinutes: string; nightMinutes: string }
+let expiredScheduleDraft: ScheduleDraft | null = null
 const defaultWindow: DailyWindow = { start: '11:00', end: '23:00', intervalMinutes: 90, offHoursIntervalMinutes: 360 }
 const date = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Asia/Shanghai' })
 
 export default function CrawlerSchedule({ finishedAt, onDirtyChange, onSavingChange }: { finishedAt?: string | null; onDirtyChange: (dirty: boolean) => void; onSavingChange: (saving: boolean) => void }) {
+  const userId = useAuth().session?.user?.id
+  const [draftAvailable, setDraftAvailable] = useState(() => Boolean(expiredScheduleDraft && expiredScheduleDraft.userId === userId))
   const [schedule, setSchedule] = useState<Schedule | null>(null)
   const [enabled, setEnabled] = useState(false)
   const [minutes, setMinutes] = useState('60')
@@ -53,10 +58,18 @@ export default function CrawlerSchedule({ finishedAt, onDirtyChange, onSavingCha
     JSON.stringify(dailyWindow) === JSON.stringify(schedule.dailyWindow ?? null)
   dirty.current = Boolean(schedule && !unchanged)
   useEffect(() => { onDirtyChange(Boolean(schedule && !unchanged)) }, [schedule, unchanged, onDirtyChange])
+  useEffect(() => {
+    const preserve = () => {
+      if (userId != null && schedule && !unchanged) expiredScheduleDraft = { userId, enabled, minutes, mode, start, end, dayMinutes, nightMinutes }
+    }
+    window.addEventListener('newsspy:session-expired', preserve)
+    return () => window.removeEventListener('newsspy:session-expired', preserve)
+  }, [userId, schedule, unchanged, enabled, minutes, mode, start, end, dayMinutes, nightMinutes])
 
   async function save(event: FormEvent) {
     event.preventDefault()
     if (savingRef.current) return
+    if (mode === 'daily' && start >= end) { setError('日间开始时间须早于结束时间。'); return }
     savingRef.current = true
     readRequest.current?.abort()
     setSaving(true)
@@ -67,6 +80,7 @@ export default function CrawlerSchedule({ finishedAt, onDirtyChange, onSavingCha
       const next = await api<Schedule>('/api/crawler/schedule', { method: 'PUT', body: JSON.stringify({ enabled, intervalMinutes: Number(minutes), dailyWindow }) })
       setSchedule(next)
       applySchedule(next)
+      expiredScheduleDraft = null; setDraftAvailable(false)
       setNotice('定时采集设置已保存。')
     } catch (error) { setError((error as Error).message) }
     finally { savingRef.current = false; setSaving(false); onSavingChange(false) }
@@ -75,6 +89,12 @@ export default function CrawlerSchedule({ finishedAt, onDirtyChange, onSavingCha
   return <section className="chart-card" aria-labelledby="crawler-schedule-heading">
     <h2 id="crawler-schedule-heading"><Clock3 size={18} aria-hidden="true" />定时采集</h2>
     {schedule && <>
+      {draftAvailable && <div role="status">登录失效前有未保存的调度草稿。 <button type="button" className="text-button" onClick={() => {
+        const draft = expiredScheduleDraft
+        if (!draft || draft.userId !== userId) return
+        setEnabled(draft.enabled); setMinutes(draft.minutes); setMode(draft.mode); setStart(draft.start); setEnd(draft.end); setDayMinutes(draft.dayMinutes); setNightMinutes(draft.nightMinutes)
+        expiredScheduleDraft = null; setDraftAvailable(false); setNotice('已恢复草稿，请核对当前设置后再保存。')
+      }}>恢复草稿</button> <button type="button" className="text-button" onClick={() => { expiredScheduleDraft = null; setDraftAvailable(false) }}>放弃</button></div>}
       <form className="crawler-schedule-form" onSubmit={save}>
         <fieldset disabled={saving} style={{ display: 'contents' }}>
         <label><input type="checkbox" checked={enabled} onChange={event => setEnabled(event.target.checked)} />启用定时采集</label>
@@ -88,6 +108,7 @@ export default function CrawlerSchedule({ finishedAt, onDirtyChange, onSavingCha
         <button className="btn btn-primary" disabled={saving || Boolean(unchanged)}>{saving ? '正在保存…' : '保存设置'}</button>
         </fieldset>
       </form>
+      {!unchanged && <p role="status">有未保存的调度修改。</p>}
       <div className="crawler-schedule-status">
         {schedule.dailyWindow && <span>北京时间 {schedule.dailyWindow.start}–{schedule.dailyWindow.end} 每 {schedule.dailyWindow.intervalMinutes} 分钟，其余每 {schedule.dailyWindow.offHoursIntervalMinutes} 分钟</span>}
         {schedule.proxyConfigured && <span>每轮切换代理出口</span>}

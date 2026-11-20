@@ -4,12 +4,36 @@ export { default as categoryLabels } from '../shared/categories.json' with { typ
 import { parseNewsDate } from '../shared/news-text.mjs'
 export { normalizeQuotes, parseNewsDate } from '../shared/news-text.mjs'
 export async function api<T>(url: string, options?: RequestInit): Promise<T> {
-  const response = await fetch(url, { ...options, headers: { 'Content-Type': 'application/json', ...options?.headers } })
-  if (response.status === 401 && url !== '/api/auth/login') window.dispatchEvent(new Event('newsspy:session-expired'))
-  if (response.status === 204) return undefined as T
-  const data = await response.json()
-  if (!response.ok) throw Object.assign(new Error(data.error || '请求未完成，请重试'), { status: response.status })
-  return data
+  const controller = new AbortController()
+  const signal = options?.signal
+  const abort = () => controller.abort(signal?.reason)
+  if (signal?.aborted) abort()
+  else signal?.addEventListener('abort', abort, { once: true })
+  let timedOut = false
+  const timer = setTimeout(() => { timedOut = true; controller.abort() }, 60000)
+  const method = (options?.method ?? 'GET').toUpperCase()
+  const writes = !['GET', 'HEAD'].includes(method) && !/^\/api\/(analytics|reading)(?:\/|\?|$)/.test(url)
+  try {
+    const response = await fetch(url, { ...options, signal: controller.signal, headers: { 'Content-Type': 'application/json', ...options?.headers } })
+    if (response.status === 401 && url !== '/api/auth/login') window.dispatchEvent(new Event('newsspy:session-expired'))
+    if (response.status === 204) return undefined as T
+    const data = await response.json().catch(() => {
+      if (response.ok) throw new Error(writes ? '响应无法读取，操作可能已保存，请先核实后再重试。' : '响应无法读取，请重试。')
+      return {}
+    })
+    if (!response.ok) throw Object.assign(new Error(data.error || '请求未完成，请重试'), { status: response.status })
+    return data
+  } catch (error) {
+    if (signal?.aborted) throw error
+    if (timedOut || error instanceof TypeError) {
+      const reason = timedOut ? '请求超时' : '网络连接失败'
+      throw new Error(writes ? `${reason}，操作结果可能已保存，请先核实后再重试。` : `${reason}，请检查网络后重试。`)
+    }
+    throw error
+  } finally {
+    clearTimeout(timer)
+    signal?.removeEventListener('abort', abort)
+  }
 }
 const shortDate = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', month: '2-digit', day: '2-digit',
   hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })

@@ -35,13 +35,10 @@ export default function PullToRefresh({ children, routeKey, disabled = false }: 
     let offset = 0
     let suppressClickUntil = 0
     let touch: { id: number; x: number; y: number; active: boolean } | null = null
-    let wheelDistance = 0
-    let wheelTimer: ReturnType<typeof setTimeout> | undefined
     let resultTimer: ReturnType<typeof setTimeout> | undefined
 
     function reset() {
       offset = 0
-      wheelDistance = 0
       setDistance(0)
       setPhase('idle')
     }
@@ -52,7 +49,6 @@ export default function PullToRefresh({ children, routeKey, disabled = false }: 
       setPhase('pulling')
     }
     async function release() {
-      wheelDistance = 0
       if (offset < THRESHOLD || busy.current || refreshing) { reset(); return }
       refreshing = true
       setPhase('refreshing')
@@ -67,8 +63,6 @@ export default function PullToRefresh({ children, routeKey, disabled = false }: 
     function onStart(event: TouchEvent) {
       if (touch?.active) reset()
       touch = null
-      if (wheelTimer) clearTimeout(wheelTimer)
-      if (wheelDistance) reset()
       if (event.touches.length !== 1 || busy.current || refreshing || Date.now() < cooldownUntil || !canPull(event.target, element!)) return
       const point = event.touches[0]
       touch = { id: point.identifier, x: point.clientX, y: point.clientY, active: false }
@@ -93,20 +87,6 @@ export default function PullToRefresh({ children, routeKey, disabled = false }: 
       if (active) { suppressClickUntil = Date.now() + 400; void release() }
     }
     function onCancel() { touch = null; if (!refreshing) reset() }
-    function onWheel(event: WheelEvent) {
-      if (touch || busy.current || refreshing || Date.now() < cooldownUntil || event.ctrlKey || !canPull(event.target, element!)) return
-      if (event.deltaY >= 0 || Math.abs(event.deltaX) > Math.abs(event.deltaY)) {
-        if (wheelTimer) clearTimeout(wheelTimer)
-        if (wheelDistance) reset()
-        return
-      }
-      if (!event.cancelable) return
-      event.preventDefault()
-      wheelDistance += Math.min(48, -event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? window.innerHeight : 1))
-      pull(wheelDistance)
-      if (wheelTimer) clearTimeout(wheelTimer)
-      wheelTimer = setTimeout(() => { void release() }, 180)
-    }
     function suppressClick(event: MouseEvent) {
       if (Date.now() < suppressClickUntil) { event.preventDefault(); event.stopPropagation() }
     }
@@ -117,18 +97,15 @@ export default function PullToRefresh({ children, routeKey, disabled = false }: 
     element.addEventListener('touchmove', onMove, { passive: false })
     element.addEventListener('touchend', onEnd)
     element.addEventListener('touchcancel', onCancel)
-    element.addEventListener('wheel', onWheel, { passive: false })
     element.addEventListener('click', suppressClick, true)
     return () => {
       disposed = true
-      clearTimeout(wheelTimer)
       clearTimeout(resultTimer)
       document.documentElement.classList.remove('has-pull-refresh')
       element.removeEventListener('touchstart', onStart)
       element.removeEventListener('touchmove', onMove)
       element.removeEventListener('touchend', onEnd)
       element.removeEventListener('touchcancel', onCancel)
-      element.removeEventListener('wheel', onWheel)
       element.removeEventListener('click', suppressClick, true)
       setDistance(0)
       setPhase('idle')

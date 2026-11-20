@@ -102,6 +102,7 @@
 .home-no-news { padding-block: var(--space-12); color: var(--color-muted); font-size: var(--font-sm); }
 
 .home-section-placeholder { min-height: 20rem; }
+.home-section-placeholder.is-error { min-height: 0; padding-block: var(--space-20); color: var(--color-secondary); }
 .home-sections {
   margin-top: var(--space-40);
   border-top: 1px solid var(--color-ink);

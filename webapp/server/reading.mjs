@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
+import { eventHistoryFilters, filterEventHistory } from '../shared/event-history.mjs'
 import { bootstrap, CATEGORIES, loadNews, ROOT } from './data.mjs'
 import { selectFocus } from './home.mjs'
 import { eventReportPreviewSize, foldEventReprints, foldReprints, groupEventCardReports, indexReprints, originalReportUrl, selectRelatedReports } from '../shared/reprints.mjs'
@@ -385,7 +386,7 @@ function sectionFocusReports(data, events, compact) {
   return { events: entries, reports }
 }
 
-function eventPage(data, currentFocus, history, category, offset, expectedVersion, projected = false) {
+function eventPage(data, currentFocus, history, category, offset, expectedVersion, projected = false, filters = eventHistoryFilters(new URLSearchParams())) {
   let events = currentFocus
   if (history) {
     const visible = new Set(currentFocus.map(event => event.eventId))
@@ -396,8 +397,9 @@ function eventPage(data, currentFocus, history, category, offset, expectedVersio
     events = events.filter(event => Object.hasOwn(event.ranks, category))
     if (!history) events.sort((a, b) => a.ranks[category] - b.ranks[category])
   }
+  if (history) events = filterEventHistory(events, filters)
   const version = createHash('sha256').update(JSON.stringify([
-    eventVersion(data), history, category, events.map(event => event.eventId),
+    eventVersion(data), history, category, filters, events.map(event => event.eventId),
   ])).digest('hex')
   if (expectedVersion && expectedVersion !== version) {
     throw Object.assign(new Error('事件列表已更新，请刷新结果后继续。'), { status: 409 })
@@ -409,9 +411,10 @@ function eventPage(data, currentFocus, history, category, offset, expectedVersio
   return { ...page, events: entries, news: reports.map(compactReport), reprintGroups }
 }
 
-export async function getEventPage(history, category, offset, version, projected) {
+export async function getEventPage(history, category, offset, version, projected, filters = '') {
   const data = await bootstrap()
-  return eventPage(data, selectFocus(data.eventLibrary, Date.now())?.events ?? [], history, category, offset, version, projected)
+  return eventPage(data, selectFocus(data.eventLibrary, Date.now())?.events ?? [], history, category, offset, version, projected,
+    eventHistoryFilters(new URLSearchParams(filters)))
 }
 
 export async function getDraftReports() {
@@ -608,7 +611,7 @@ export async function getRouteSnapshot(rawScope, role, { pagedArchive = false, p
     }
   } else if (eventFeed && pagedReading && isLibrary) {
     const { events: entries, news: rows, reprintGroups: groups, ...page } = eventPage(data, focus,
-      scope === '/events/history', params.get('category'), 0, undefined, projected)
+      scope === '/events/history', params.get('category'), 0, undefined, projected, eventHistoryFilters(params))
     events = entries
     archiveReports = rows
     reprintGroups = groups
@@ -616,6 +619,7 @@ export async function getRouteSnapshot(rawScope, role, { pagedArchive = false, p
   } else if (eventFeed) {
     const visible = new Set(focus.map(event => event.eventId))
     events = scope === '/events' ? focus : libraryEvents.filter(event => !visible.has(event.eventId))
+    if (scope === '/events/history') events = filterEventHistory(events, eventHistoryFilters(params))
     const ids = relatedIds(data, events)
     // Live event drafts can reference unbound news from the generation window.
     const cutoff = generationCutoff(data, now)

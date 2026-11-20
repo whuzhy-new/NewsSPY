@@ -189,11 +189,11 @@ function HomeSectionSlot({ category, version, refresh }: {
     return () => controller.abort()
   }, [version, category, attempt])
 
-  if (!fragment) return <div className="home-section-placeholder" aria-busy={!error}>
-    {error ? <button type="button" className="text-button" onClick={() => {
+  if (!fragment) return <div className={`home-section-placeholder${error ? ' is-error' : ''}`} aria-busy={!error}>
+    {error ? <div role="alert"><p>{categoryLabels[category]}暂时无法读取。</p><button type="button" className="text-button" onClick={() => {
       if (error === 409) void refresh()
       else { setError(0); setAttempt(value => value + 1) }
-    }}>重新读取{categoryLabels[category]}</button> : null}
+    }}>重新读取{categoryLabels[category]}</button></div> : null}
   </div>
 
   if (!fragment.events.length && !fragment.cardIds.length) return null
@@ -356,12 +356,12 @@ function CategoryEventPhoto({ href, title, reports, related }: { href: string; t
   </EventLink>
 }
 
-function HighlightImage({ reports }: { reports: HomeReport[] }) {
+function HighlightImage({ reports, href, title }: { reports: HomeReport[]; href: string; title: string }) {
   const photo = useReportImage(reports)
   if (!photo) return null
   const { image, report, onError } = photo
   return <figure className="home-feature-photo credited-photo">
-    <NewsPhoto key={image} src={image} alt="" fetchPriority="high" decoding="async" onError={onError} />
+    <EventLink to={href} aria-label={title}><NewsPhoto key={image} src={image} alt="" fetchPriority="high" decoding="async" onError={onError} /></EventLink>
     <PhotoCredit report={report} />
   </figure>
 }
@@ -373,7 +373,7 @@ function Feature({ name, icon, title, summary, href, date, reports, related = []
     <HighlightHeading name={name} icon={icon} title={title} href={href} />
     {date && <RelativeTime value={date} />}
     {summary && <p>{summary}</p>}
-    <HighlightImage key={href} reports={reports} />
+    <HighlightImage key={href} reports={reports} href={href} title={title} />
     <RelatedReports className="home-related" related={related} />
   </article>
 }
@@ -427,7 +427,7 @@ export default function Home() {
       </section>
 
       {progress.length > 0 && <section className="home-progress" aria-labelledby="home-progress-title">
-        <SectionHeading variant="home" id="home-progress-title" title={<>焦点 <span lang="en">/ Focus</span></>}>
+        <SectionHeading variant="home" id="home-progress-title" title={highlights.length ? <>焦点 <span lang="en">/ Focus</span></> : <>更多新闻 <span lang="en">/ News</span></>}>
           {lead && data.eventLibrary && <ForwardLink to="/events">新闻焦点</ForwardLink>}
         </SectionHeading>
         <ul ref={progressRows.listRef} className="brief-list home-fitted-list">
@@ -448,7 +448,7 @@ export default function Home() {
     </div>
 
     {data.partial && !data.sectionVersion && <div className="home-sections">
-      {sectionsError && <button type="button" className="text-button" onClick={() => setFailedSections(null)}>重新读取栏目</button>}
+      {sectionsError && <div role="alert"><p>栏目暂时无法读取。</p><button type="button" className="text-button" onClick={() => setFailedSections(null)}>重新读取栏目</button></div>}
     </div>}
     {data.sectionVersion && !deskExpired && <div className="home-sections">
       {categories.map(category => <HomeSectionSlot key={`${data.sectionVersion}:${category}`}

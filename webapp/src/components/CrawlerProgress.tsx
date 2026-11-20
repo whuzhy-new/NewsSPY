@@ -28,7 +28,7 @@ export default function CrawlerProgress({ task }: { task: CrawlerState }) {
   const steps = task.action === 'classify' ? phases.slice(2) : phases
   const current = steps.indexOf(task.phase)
   const stopped = !task.running && Boolean(task.issue)
-  const title = task.running ? activeLabels[task.phase] : stopped ? (task.exitCode === 0 ? '本次任务已结束' : `${labels[task.phase]}未完成`) :
+  const title = task.stopping ? '正在停止任务' : task.running ? activeLabels[task.phase] : task.stopped ? '任务已停止' : stopped ? (task.exitCode === 0 ? '本次任务已结束' : `${labels[task.phase]}未完成`) :
     task.exitCode === 0 ? '本次任务已完成' : '已完成，部分内容待重试'
   return <div className="crawler-progress">
     <div className="crawler-progress-heading">

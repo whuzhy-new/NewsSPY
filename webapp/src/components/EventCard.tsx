@@ -2,7 +2,7 @@ import { SectionHeading } from './Shared'
 import { memo, useEffect, useRef, useState } from 'react'
 import { ArrowUpRight, ChevronDown } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import type { Event, EventReportGroup, EventReportPreview, News } from '../types'
+import type { Event, EventReportGroup, EventReportPreview, LibraryEvent, News } from '../types'
 import type { EventDraft } from '../partial-events'
 import NewsCard from './NewsCard'
 import EventIcon from './EventIcon'
@@ -12,6 +12,7 @@ import { api, categoryLabels } from '../lib'
 import { eventHref, type EventConnection } from '../event-connections'
 import { eventReportPreviewSize, groupEventCardReports } from '../../shared/reprints.mjs'
 import { useData } from '../context'
+import RelativeTime from './RelativeTime'
 
 type Props = { event: Event & Partial<EventDraft>; index: number; news: News[]; connections?: EventConnection[]; generating?: boolean; sourceIndex?: ReadonlyMap<string, readonly News[]> }
 function legacyGroups(event: Event, news: News[], connections: EventConnection[] | undefined,
@@ -74,6 +75,7 @@ function EventCard({ event, index, news, connections, generating = false, source
   const titleTyping = active && !event.titleComplete
   const descriptionTyping = active && event.titleComplete && !event.descriptionComplete
   const title = titleTyping ? event.incident : <FocusTitle title={event.incident} />
+  const libraryEvent = event as Partial<LibraryEvent>
   return <section className={`event-card ${generating ? 'event-card--draft' : ''}`} aria-busy={active}>
     <div className="event-number"><EventIcon name={event.lucide} /><span>{String(index + 1).padStart(2, '0')}</span></div>
     <div className="event-content">
@@ -81,7 +83,12 @@ function EventCard({ event, index, news, connections, generating = false, source
         {event.eventId ? <EventLink to={`/events/${event.eventId}`}>{title}</EventLink> : title}
         {titleTyping && <span className="stream-cursor" aria-hidden="true" />}
       </>}>
-        {total > 0 && <span className="quiet-label">{total} 篇关联报道</span>}
+        {(total > 0 || libraryEvent.progressAt || libraryEvent.lastSeen || libraryEvent.status === 'archived') && <span className="quiet-label event-card-meta">
+          {libraryEvent.status === 'archived' && <span>已归档</span>}
+          {libraryEvent.progressAt && <span>实质进展于 <RelativeTime value={libraryEvent.progressAt} showDate /></span>}
+          {!libraryEvent.progressAt && libraryEvent.lastSeen && <span>最近记录于 <RelativeTime value={libraryEvent.lastSeen} showDate /></span>}
+          {total > 0 && <span>{total} 条关联报道</span>}
+        </span>}
       </SectionHeading>
       {(event.description || descriptionTyping) && <p className="event-description">{event.description}{descriptionTyping && <span className="stream-cursor" aria-hidden="true" />}</p>}
       {Boolean(connections?.length) && <nav className="event-connections" aria-label="同一事件的其他栏目">
@@ -105,6 +112,9 @@ function EventCard({ event, index, news, connections, generating = false, source
 export default memo(EventCard, (a, b) => a.index === b.index && a.news === b.news && a.generating === b.generating && a.connections === b.connections && a.event.eventId === b.event.eventId
   && a.sourceIndex === b.sourceIndex
   && a.event.reportPreview === b.event.reportPreview
+  && (a.event as Partial<LibraryEvent>).progressAt === (b.event as Partial<LibraryEvent>).progressAt
+  && (a.event as Partial<LibraryEvent>).lastSeen === (b.event as Partial<LibraryEvent>).lastSeen
+  && (a.event as Partial<LibraryEvent>).status === (b.event as Partial<LibraryEvent>).status
   && a.event.lucide === b.event.lucide && a.event.incident === b.event.incident && a.event.description === b.event.description
   && a.event.newsID.join('\0') === b.event.newsID.join('\0') && a.event.complete === b.event.complete
   && a.event.incidentNewsIDs?.join('\0') === b.event.incidentNewsIDs?.join('\0')

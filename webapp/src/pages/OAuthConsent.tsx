@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { api } from '../lib'
+import { useAuth } from '../auth'
 import { ErrorMessage, Loading } from '../components/Shared'
 import './account.css'
 
@@ -17,10 +18,12 @@ const grantDate = new Intl.DateTimeFormat('zh-CN', {
 
 export function OAuthConsent() {
   const { search } = useLocation()
+  const user = useAuth().session?.user
   const [authorization, setAuthorization] = useState<Authorization | null>(null)
   const [scopes, setScopes] = useState<string[]>([])
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [callback, setCallback] = useState<{ url: string; approved: boolean } | null>(null)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -42,7 +45,10 @@ export function OAuthConsent() {
         method: 'POST',
         body: JSON.stringify({ transaction: authorization.transaction, approve, scopes }),
       })
-      window.location.assign(redirectTo)
+      const hostname = new URL(redirectTo).hostname
+      if (hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]') {
+        setCallback({ url: redirectTo, approved: approve }); setBusy(false)
+      } else window.location.assign(redirectTo)
     } catch (error) {
       setError((error as Error).message)
       setBusy(false)
@@ -53,9 +59,15 @@ export function OAuthConsent() {
     <section className="login-card" aria-labelledby="authorize-title">
       <img src="/newsspy-logo.svg" alt="NewsSPY" width="160" height="34" />
       <h1 id="authorize-title">应用授权</h1>
-      {authorization && <>
+      {callback ? <>
+        <p role="status">{callback.approved ? '已同意授权，等待客户端完成连接。' : '已拒绝授权，请返回客户端。'}</p>
+        <p className="muted">请尽快在运行客户端的设备上打开返回地址；授权码两分钟后失效。若无法连接，请确认客户端正在运行后从客户端重新发起。连接成功后可在授权管理中撤销授权。</p>
+        <div className="oauth-actions"><a className="btn btn-primary" href={callback.url} target="_blank" rel="noopener noreferrer">返回客户端</a><Link className="btn btn-outline" to="/open-platform/grants">授权管理</Link></div>
+      </> : authorization && <>
         <strong className="oauth-client-name">{authorization.client.name}</strong>
+        <p className="muted">授权账号 {user?.username} · 授权有效期 30 天</p>
         {authorization.client.redirectOrigin && <p className="muted oauth-client-name">返回地址 {authorization.client.redirectOrigin}</p>}
+        {authorization.client.redirectOrigin && /^(https?:\/\/)?(localhost|127\.0\.0\.1|\[::1\])(?::|$)/i.test(authorization.client.redirectOrigin) && <p className="muted">请在运行客户端的设备上完成授权。</p>}
         <fieldset className="oauth-scopes" disabled={busy}>
           <legend>选择允许的权限</legend>
           {authorization.scopes.map(scope => <label key={scope}>

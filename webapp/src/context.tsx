@@ -65,7 +65,7 @@ function visibleFocus(library: EventLibrary | null | undefined, now: number) {
     .slice(0, focus.limit)
 }
 const DataContext = createContext({
-  data: null as ReadingSnapshot | null, error: '', loading: true, refresh: async () => false,
+  data: null as ReadingSnapshot | null, error: '', loading: true, stale: false, refresh: async () => false,
   home: null as HomeSnapshot | null,
   loadHomeSections: async () => false,
   presentation: null as Pick<Bootstrap, 'logos' | 'categories' | 'latest'> | null,
@@ -225,7 +225,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const error = view ? errors[view] : ''
   const loading = view === 'home' ? loadingViews.home || !home && !error
     : view ? loadingViews[view] || !snapshot && !error : loadingViews.home || false
-  return <DataContext.Provider value={{ data, home, loadHomeSections, presentation, error, loading, refresh, crawler, checkCrawler, reprints,
+  return <DataContext.Provider value={{ data, home, loadHomeSections, presentation, error, loading, stale: Boolean(previousSearch), refresh, crawler, checkCrawler, reprints,
     reprintIndex, groupIds, eventConnections, focusEvents, navigationEvents }}>{children}</DataContext.Provider>
 }
 export const useData = () => useContext(DataContext)

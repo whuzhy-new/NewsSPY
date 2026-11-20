@@ -14,6 +14,7 @@ declare global {
 const AuthContext = createContext({
   session: null as Session | null,
   error: '',
+  sessionMessage: '',
   login: async (_username: string, _password: string) => {},
   logout: async () => {},
   changePassword: async (_current: string, _password: string) => {},
@@ -33,6 +34,7 @@ export function readEmbeddedSession(): Session | undefined {
 export function AuthProvider({ children, initialSession }: { children: ReactNode; initialSession?: Session }) {
   const [session, setSession] = useState<Session | null>(initialSession ?? null)
   const [error, setError] = useState('')
+  const [sessionMessage, setSessionMessage] = useState('')
   const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
@@ -74,7 +76,10 @@ export function AuthProvider({ children, initialSession }: { children: ReactNode
   }, [attempt, initialSession])
 
   useEffect(() => {
-    const expire = () => setSession(current => current && { ...current, user: null })
+    const expire = () => {
+      setSessionMessage('登录已过期，请重新登录。未保存的后台草稿可在本页面恢复。')
+      setSession(current => current && { ...current, user: null })
+    }
     window.addEventListener('newsspy:session-expired', expire)
     return () => window.removeEventListener('newsspy:session-expired', expire)
   }, [])
@@ -82,16 +87,19 @@ export function AuthProvider({ children, initialSession }: { children: ReactNode
   async function login(username: string, password: string) {
     const { user } = await api<{ user: User }>('/api/auth/login', { method: 'POST', body: JSON.stringify({ username, password }) })
     await prepareFirstRoute(window.location.pathname, user.role === 'admin', window.location.search)
+    setSessionMessage('')
     setSession({ user, initialized: true })
   }
 
   async function logout() {
     await api('/api/auth/logout', { method: 'POST' })
+    setSessionMessage('')
     setSession({ user: null, initialized: true })
   }
 
   async function changePassword(currentPassword: string, password: string) {
     await api('/api/auth/password', { method: 'PUT', body: JSON.stringify({ currentPassword, password }) })
+    setSessionMessage('密码已修改，请使用新密码重新登录。')
     setSession({ user: null, initialized: true })
   }
 
@@ -100,7 +108,7 @@ export function AuthProvider({ children, initialSession }: { children: ReactNode
     setAttempt(current => current + 1)
   }
 
-  return <AuthContext.Provider value={{ session, error, login, logout, changePassword, reload }}>{children}</AuthContext.Provider>
+  return <AuthContext.Provider value={{ session, error, sessionMessage, login, logout, changePassword, reload }}>{children}</AuthContext.Provider>
 }
 
 export const useAuth = () => useContext(AuthContext)

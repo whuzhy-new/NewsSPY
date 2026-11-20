@@ -5,16 +5,31 @@ function matchingLinks(href: string) {
     item.getAttribute('href') === href && item.getClientRects().length > 0 && !item.closest('[inert], [hidden]'))
 }
 const positions = new Map<string, ReadingPosition>()
+const storagePrefix = 'newsspy:reading-position:'
 
 export function rememberReadingPosition(key: string, link: HTMLAnchorElement, keyboard: boolean) {
   const href = link.getAttribute('href') ?? ''
-  positions.set(key, { href, occurrence: Math.max(0, matchingLinks(href).indexOf(link)), top: link.getBoundingClientRect().top, scrollY: window.scrollY, keyboard })
-  if (positions.size > 20) positions.delete(positions.keys().next().value!)
+  const position = { href, occurrence: Math.max(0, matchingLinks(href).indexOf(link)), top: link.getBoundingClientRect().top, scrollY: window.scrollY, keyboard }
+  positions.set(key, position)
+  try { sessionStorage.setItem(storagePrefix + key, JSON.stringify(position)) } catch { /* Storage may be unavailable. */ }
+  if (positions.size > 20) {
+    const oldest = positions.keys().next().value!
+    positions.delete(oldest)
+    try { sessionStorage.removeItem(storagePrefix + oldest) } catch { /* In-memory restoration still works. */ }
+  }
 }
 
 /** Restore the clicked report after its list has rendered, including a cached continuation. */
 export function restoreReadingPosition(key: string) {
-  const saved = positions.get(key)
+  let saved = positions.get(key)
+  try {
+    if (!saved) {
+      const stored = JSON.parse(sessionStorage.getItem(storagePrefix + key) ?? 'null')
+      if (stored && typeof stored.href === 'string' && Number.isInteger(stored.occurrence) && stored.occurrence >= 0 &&
+          Number.isFinite(stored.top) && Number.isFinite(stored.scrollY) && typeof stored.keyboard === 'boolean') saved = stored
+    }
+    sessionStorage.removeItem(storagePrefix + key)
+  } catch { /* Storage may be unavailable or contain invalid data. */ }
   if (!saved) return undefined
   positions.delete(key)
   let frame = 0
